@@ -1,0 +1,221 @@
+// One studio, described once: the clear pass samples it directly, the solid parts through a prefiltered copy.
+export const STUDIO = /* glsl */ `
+float card(vec3 d, vec3 c, vec3 u, vec2 s, float soft){
+  float t = dot(d, c); if (t <= 0.02) return 0.;
+  vec3 v = cross(c, u); vec2 q = vec2(dot(d,u), dot(d,v)) / t, p = abs(q) - s;
+  return (1. - smoothstep(-soft, soft, max(p.x, p.y))) * mix(.62, 1., exp(-dot(q / s, q / s) * .9)); // hot centre, like cloth over a bulb
+}
+vec3 studio(vec3 d){
+  // a dim room: pale table below, dark walls, a little ceiling
+  vec3 c = mix(vec3(.62,.60,.58), vec3(.075,.08,.09), smoothstep(-.34, -.20, d.y));
+  c = mix(c, vec3(.24,.25,.27), smoothstep(.1, .9, d.y));
+  c += 4.6 * card(d, normalize(vec3(-.62,.62,.60)), normalize(vec3(.70,.0,.72)), vec2(.42,.30), .035);
+  c += 2.6 * card(d, normalize(vec3(.92,.18,-.05)), vec3(0.,1.,0.), vec2(.85,.12), .03);
+  c += 2.0 * card(d, normalize(vec3(.05,.86,-.5)), vec3(1.,0.,0.), vec2(.8,.3), .05);
+  return c;
+}`
+export const NEUTRAL = /* glsl */ `
+vec3 neutral(vec3 c){ // Khronos PBR Neutral: keeps product colours honest
+  float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25*x*x : .04; c -= o;
+  float p = max(c.r, max(c.g, c.b)); if (p < .76) return c;
+  float d = .24, n = 1. - d*d / (p + d - .76); c *= n / p; float g = 1. - 1. / (.15 * (p - n) + 1.);
+  return mix(c, vec3(n), g);
+}`
+// What the gloss coat sees. Real lamps at real distances (mm), so their edges slide from piece to piece as in a product photo.
+export const SET = /* glsl */ `
+float lit(vec3 P, vec3 R, vec3 C, vec3 U, vec3 W, vec2 h, float s){
+  vec3 N = cross(U, W); float d = dot(R, N); d = abs(d) < 1e-4 ? 1e-4 : d; float t = dot(C - P, N) / d; if (t <= 0.) return 0.;
+  vec3 q = P + R * t - C; vec2 k = vec2(dot(q, U), dot(q, W)), e = abs(k) - h; k /= h;
+  return (1. - smoothstep(-s, s, e.x)) * (1. - smoothstep(-s, s, e.y)) * mix(.7, 1., exp(-dot(k, k)));
+}
+vec3 photo(vec3 P, vec3 R, vec3 lamp, vec3 page, float s){
+  vec3 L = vec3(0.);
+  if (R.y < -.01 && P.y > -74.) { float t = (-74. - P.y) / R.y; vec2 q = P.xz + R.xz * t; L += (page * .4 + .10) * (1. - smoothstep(158. - s * 3., 158. + s * 3., length(q * vec2(1., .8)))); }
+  L += vec3(2.2,2.6,2.75) * lit(P, R, vec3(6.,165.,-52.), vec3(1.,0.,0.), vec3(0.,0.,1.), vec2(125.,52.), s);
+  L += vec3(3.3,3.2,3.1) * lit(P, R, vec3(178.,20.,-92.), vec3(0.,1.,0.), vec3(0.,0.,1.), vec2(150.,20.), s);
+  vec3 u = normalize(cross(lamp, vec3(0.,0.,1.))), w = cross(lamp, u);
+  L += vec3(9.,8.8,8.3) * lit(P, R, lamp * 175., u, w, vec2(120., 5.), s * .8) + vec3(.8,.78,.72) * lit(P, R, lamp * 175., u, w, vec2(130., 26.), 18.);
+  return L;
+}`
+
+export const envMat = {
+  vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `varying vec3 vD; ${STUDIO} void main(){ gl_FragColor = vec4(studio(normalize(vD)), 1.); }`,
+}
+
+export const LENS = `float lensOf(float z){ float d = z - 300.; return clamp(sign(d) * max(abs(d) - 5., 0.) / z * 95., -15., 15.); }`
+
+export const panoMat = {
+  depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `varying vec2 vUv; ${STUDIO} void main(){ float a = (vUv.x - .5) * 6.2831853, b = (vUv.y - .5) * 3.14159265; gl_FragColor = vec4(studio(vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b))), 1.); }`,
+}
+
+// Clear plastic. Everything it writes is additive, so draw order never matters and every layer shows.
+// It shares the solids' multisampled depth, so its edges are exactly as clean as theirs.
+export const clearMat = {
+  vertexShader: /* glsl */ `
+  varying vec3 vN, vV, vCube, vP, vPN;
+  #ifdef CAP
+  attribute vec3 aA, aB, aC; varying vec3 vA, vB, vC;
+  #endif
+  void main(){
+    vP = position; vPN = normal;
+    #ifdef CAP
+    vA = aA; vB = aB; vC = aC;
+    #endif
+    vec4 c = instanceMatrix * vec4(position,1.); vCube = c.xyz;
+    vec4 v = viewMatrix * modelMatrix * c;
+    vN = normalize(mat3(viewMatrix) * mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+    vV = -v.xyz; gl_Position = projectionMatrix * v;
+  }`,
+  fragmentShader: /* glsl */ `
+  layout(location=0) out vec4 oSolid; layout(location=1) out vec4 oBend; layout(location=2) out vec4 oSpec; layout(location=3) out vec4 oLens;
+  varying vec3 vN, vV, vCube, vP, vPN;
+  #ifdef CAP
+  varying vec3 vA, vB, vC;
+  #endif
+  uniform float uXray, uClosed, uAmt; uniform sampler2D tStudio; uniform mat3 uViewInv;
+  vec3 studioAt(vec3 d, float lod){ return textureLod(tStudio, vec2(atan(d.z, d.x) * .15915494 + .5, asin(clamp(d.y, -1., 1.)) * .31830989 + .5), lod).rgb; }
+  ${LENS}
+  // moulded scallops that hold lubricant on the sliding faces
+  float scales(vec2 p){
+    p /= vec2(2.9, 1.5); float h = 0.;
+    for (int k = 0; k < 2; k++) { vec2 q = p + vec2(float(k) * .5, float(k) * .5); vec2 c = floor(q) + vec2(.5, 0.); vec2 f = q - vec2(c.x, floor(q.y)); float d = length(f * vec2(1.7, .95)); h = max(h, smoothstep(.10, .0, abs(d - .82)) * step(0., f.y)); }
+    return h;
+  }
+  void main(){
+    oSolid = vec4(0.); oLens = vec4(lensOf(vV.z), 1., 0., 0.) * .2 * uAmt;
+    #ifdef CAP
+    float scan = vCube.x - vCube.z * .3 - uXray; if (scan > 0.) discard;
+    #else
+    if (uAmt < .01) discard;
+    #endif
+    vec3 V = normalize(vV), N = normalize(vN); float side = gl_FrontFacing ? 1. : -1.; N *= side;
+    #ifdef SCALES
+    vec3 an = abs(vPN); vec2 sp = an.x > an.y && an.x > an.z ? vP.yz : an.y > an.z ? vP.xz : vP.xy;
+    float inner = smoothstep(.93, .99, max(an.x, max(an.y, an.z))) * smoothstep(12.5, 13.5, min(sp.x, sp.y)) * smoothstep(25.5, 24.5, max(sp.x, sp.y));
+    inner *= 1. - smoothstep(.10, .30, fwidth(sp.x) + fwidth(sp.y));
+    if (inner > .01) { float h = scales(sp) * inner; vec3 dx = dFdx(vV), dy = dFdy(vV); vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); N = normalize(abs(det) * N + sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * .4); }
+    #endif
+    float nv = clamp(dot(N, V), 0., 1.), g = 1. - nv, g2 = g*g;
+    float F = .04 + .96 * g2*g2*g;
+    // widen the reflection where the surface curves faster than the pixels can follow
+    float lod = clamp(log2(max(length(fwidth(N)) * 90., 1.)), .6, 6.);
+    vec3 s = min(studioAt(uViewInv * reflect(-V, N), lod), vec3(3.)) * F * (side > 0. ? 1. : .5);
+    float depth = 27.75 - max(abs(vCube.x), max(abs(vCube.y), abs(vCube.z)));
+    float ao = mix(1., exp(-max(depth, 0.) * .13), uClosed) * uAmt, rim = g2 * g, dim = uClosed * (1. - exp(-max(depth, 0.) * .3));
+    // r,g: refraction. b: optical thickness. a: layer count
+    oBend = vec4(N.xy * (.22 + .70*g) * side, rim * 1.1 + .16 + .6 * dim, 1.) * uAmt;
+    oSpec = vec4(s * ao, (.035 + .16 * g2) * ao);
+    #ifdef CAP
+    vec3 lp = vP; vec3 tint = CAP == 1 ? vA : (lp.x >= lp.y && (CAP == 2 || lp.x >= lp.z)) ? vA : (CAP == 2 || lp.y >= lp.z) ? vB : vC;
+    oBend = vec4(N.xy * .30 * g * side, rim * .5 + .03, .4);
+    oSpec = vec4(s * .8 + tint * (.06 + .5 * g2) + vec3(.8,.93,1.) * exp(-scan * scan * .35) * .8, .006 + .05 * g2);
+    #endif
+  }`,
+}
+
+export const compositeMat = {
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+  fragmentShader: /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tA, tB, tSolid, tBend, tSpec;
+  uniform vec3 bgA, toneA, accA, bgB, toneB, accB;
+  uniform vec2 uRes, uMag, uHub; uniform float uT, uVert, uField, uFieldB, uTime, uFade, uDpr, uCalm, uShadow, uFlash, uLampOn, uClosed; uniform vec2 uShift;
+  uniform vec3 uRow, uCol, uSlice;
+  float needles(vec2 frag, out float hot){
+    float cell = 46. * uDpr; vec2 id = floor(frag / cell), p = (fract(frag / cell) - .5) * cell, c = (id + .5) * cell;
+    vec2 r = (c - uMag) / (190. * uDpr); float l = length(r) + .12; vec2 rn = r / l, m = vec2(0., 1.);
+    vec2 B = (3. * dot(m, rn) * rn - m) / (l*l*l);
+    vec2 h = (c - uHub) / (430. * uDpr); float hl = length(h) + .2; vec2 hn = h / hl, hm = vec2(sin(uTime*.35), cos(uTime*.35));
+    B += (3. * dot(hm, hn) * hn - hm) / (hl*hl*hl);
+    vec2 d = normalize(B); float w = 1.9 * uDpr, len = cell * .33;
+    vec2 q = vec2(dot(p, d), dot(p, vec2(-d.y, d.x)));
+    float taper = w * (1. - .55 * abs(q.x) / len);
+    float s = max(abs(q.x) - len, abs(q.y) - taper);
+    hot = step(0., q.x) * smoothstep(1.7, .25, length(r));
+    return 1. - smoothstep(-.7, .7, s);
+  }
+  vec3 board(vec2 uv, float which){
+    vec2 q = uv;
+    int ci = int(clamp(floor(uv.x * 3.), 0., 2.)), ri = int(clamp(floor((1. - uv.y) * 3.), 0., 2.));
+    q.y = fract(q.y + uCol[ci]); q.x = fract(q.x + uRow[ri]);
+    vec4 k = which < .5 ? textureLod(tA, q, 0.) : textureLod(tB, q, 0.);
+    vec3 bg = which < .5 ? bgA : bgB, tone = which < .5 ? toneA : toneB, acc = which < .5 ? accA : accB;
+    vec3 c = mix(mix(bg, tone, k.r), acc, k.g);
+    float f = which < .5 ? uField : uFieldB;
+    if (f > .001) { float hot; float n = needles(uv * uRes, hot); c = mix(c, mix(tone * .82, vec3(1.), hot), n * f); }
+    return c;
+  }
+  // The page is itself a cube: thirds of the screen turn like layers, in true orthographic projection.
+  vec3 page(vec2 uv){
+    float a = uVert > .5 ? uv.x : 1. - uv.y;
+    int i = int(clamp(floor(a * 3.), 0., 2.)); float t = uSlice[i];
+    if (t <= .0005) return board(uv, 0.); if (t >= .9995) return board(uv, 1.);
+    if (uCalm > .5) return mix(board(uv, 0.), board(uv, 1.), t);
+    float th = t * 1.5707963, c = cos(th), s = sin(th);
+    float x = (uVert > .5 ? uv.y : uv.x) * 2. - 1., e = c - s;
+    bool first = x < e; float u = first ? (x + s) / c : (x - c) / s; u = u * .5 + .5;
+    vec2 q = uVert > .5 ? vec2(uv.x, u) : vec2(u, uv.y);
+    float shade = first ? mix(1., .62, s) : mix(1., .62, c);
+    float edge = abs(x - e) * uRes.x * .5 / uDpr; shade *= mix(.8, 1., smoothstep(0., 5., edge));
+    float g = fract(a * 3.); float seam = min(g, 1. - g) * (uVert > .5 ? uRes.x : uRes.y) / 3. / uDpr;
+    shade *= mix(1., mix(.72, 1., smoothstep(0., 7., seam)), sin(t * 3.14159));
+    return board(clamp(q, 0., 1.), first ? 0. : 1.) * shade;
+  }
+  void main(){
+    vec4 bend = textureLod(tBend, vUv, 0.), spec = textureLod(tSpec, vUv, 0.);
+    vec2 px = vec2(uRes.y / uRes.x, 1.);
+    vec2 off = -bend.xy / (1. + .30 * length(bend.xy)) * .019 * px;
+    float cover = smoothstep(0., .5, bend.a);
+    // light scatters a little in every wall it crosses, so what sits behind several of them softens
+    float fog = clamp(bend.a * .34 - .1, 0., 2.4) * (1. - uClosed); off *= 1. - .85 * uClosed; // shut, you only see slivers: keep them crisp and dark
+    vec4 sR = textureLod(tSolid, vUv + off * .35, fog), sG = sR, sB = sR; vec3 bd;
+    if (cover > .001) {
+      sG = textureLod(tSolid, vUv + off * .385, fog); sB = textureLod(tSolid, vUv + off * .42, fog);
+      bd = vec3(page(vUv + off).r, page(vUv + off * 1.07).g, page(vUv + off * 1.14).b);
+    } else bd = page(vUv);
+    // the lamp in your hand lights the page as well, and pushes the shadow away from itself
+    vec2 lr = (gl_FragCoord.xy - uMag) / uRes.y; bd *= 1. + .20 * uLampOn * exp(-dot(lr, lr) * 6.);
+    vec2 so = vUv + (vec2(-.012, .034) - uShift) * px;
+    float sh = textureLod(tSolid, so, 4.5).a * .3 + textureLod(tSolid, so + vec2(-.006,.014), 6.).a * .4 + textureLod(tSolid, so + vec2(-.01,.026), 7.).a * .3;
+    bd *= 1. - .46 * sh * uShadow;
+    vec3 c = bd * (1. - sG.a) + vec3(sR.r, sG.g, sB.b);
+    float thick = bend.b; c *= exp(-thick * vec3(.46, .44, .41));
+    vec3 haze = mix(vec3(.60,.61,.63), bgA, .22); c = mix(c, haze * mix(1., .16, uClosed), .34 * (1. - exp(-thick * .55)));
+    // roll the stacked highlights off so dense areas keep their shape instead of burning out
+    vec3 gl = vec3(.86,.88,.94) * spec.a * .5 + spec.rgb * .8; gl = 1. - exp(-gl);
+    c = c + gl * (1. - .55 * c);
+    c = mix(c, vec3(1.), uFlash);
+    gl_FragColor = vec4(c, 1.);
+    #include <colorspace_fragment>
+  }`,
+}
+
+// Lens blur. Pieces spread over what is behind them by their own circle of confusion; the flat page stays sharp.
+export const dofMat = {
+  vertexShader: compositeMat.vertexShader,
+  fragmentShader: /* glsl */ `
+  layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+  varying vec2 vUv; uniform sampler2D tSolid, tBend, tSpec, tLens; uniform vec2 uRes; uniform float uDof, uDpr;
+  // signed blur radius in pixels (minus = nearer than focus), averaged with the same coverage as the colour; w = how much is there at all
+  vec2 lens(vec2 uv){ vec2 l = textureLod(tLens, uv, 0.).rg; return vec2(l.r / max(l.g, .001) * uDof * uDpr, clamp(l.g * 2.5, 0., 1.)); }
+  void main(){
+    vec2 me = lens(vUv), px = 1. / uRes; float R = abs(me.x) * me.y;
+    for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 d = vec2(cos(a), sin(a)); for (float q = 4.; q < 14.; q += 4.5) { vec2 l = lens(vUv + d * px * q * uDpr); R = max(R, abs(l.x) * l.y); } }
+    vec4 c0 = textureLod(tSolid, vUv, 0.), c1 = textureLod(tBend, vUv, 0.), c2 = textureLod(tSpec, vUv, 0.);
+    if (R < .75) { o0 = c0; o1 = c1; o2 = c2; return; }
+    vec4 a0 = c0, a1 = c1, a2 = c2; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.283 / 6.;
+    float mine = mix(1e3, abs(me.x), me.y), deep = mix(1e3, me.x, me.y);
+    for (int i = 0; i < TAPS; i++) {
+      float r = sqrt((float(i) + .5) / float(TAPS)) * R, a = float(i) * 2.39996 + j; vec2 uv = vUv + vec2(cos(a), sin(a)) * r * px, l = lens(uv);
+      // a tap reaches this pixel if it is blurred that far, or if this pixel is itself blurred enough to see round
+      float behind = smoothstep(.0, 1.5, mix(1e3, l.x, l.y) - deep), reach = mix(abs(l.x) * l.y, min(mine, mix(1e3, abs(l.x), l.y)), behind);
+      if (me.y < .01 && l.y < .01) reach = 0.;
+      float k = smoothstep(r - 1.2 * uDpr, r + .8 * uDpr, reach);
+      a0 += mix(c0, textureLod(tSolid, uv, 0.), k); a1 += mix(c1, textureLod(tBend, uv, 0.), k); a2 += mix(c2, min(textureLod(tSpec, uv, 0.), vec4(4.)), k);
+    }
+    float w = float(TAPS) + 1.; o0 = a0 / w; o1 = a1 / w; o2 = a2 / w;
+  }`,
+}

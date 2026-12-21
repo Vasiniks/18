@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Eighteen: a clear look at the WeiLong V11</title>
+<meta name="description" content="An unofficial, playable tribute to the MoYu WeiLong V11 18th Anniversary Edition. Turn it, open it, tune it and finish the solve.">
+<meta name="theme-color" content="#C5201B">
+<meta property="og:title" content="Eighteen">
+<meta property="og:description" content="A clear look at the WeiLong V11, 18th Anniversary Edition. Turn it, open it, finish the solve.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://vasiniks.github.io/wont/og.jpg">
+<link rel="icon" href="%BASE_URL%icon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#yours" data-skip>Skip to the playable cube</a>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="grab" aria-hidden="true"></div>
+<svg id="wires" aria-hidden="true"></svg>
+<header class="hud">
+  <button id="sound" type="button" aria-pressed="false"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="lbl">Sound off</span></button>
+</header>
+<div class="count" aria-hidden="true"><span class="reel" id="reel"></span><span class="unit">turns left</span></div>
+<p class="sr" id="say" aria-live="polite"></p>
+<main>
+  <section id="hero" data-h="170"><div class="panel">
+    <div class="copy">
+      <h1><span class="sr">Eighteen: </span>WeiLong V11, 18th Anniversary</h1>
+      <p>MoYu’s see-through special edition, twenty turns from solved. Scroll to make them, or grab a layer.</p>
+      <p class="load" id="load" role="status"><b>0</b>%</p>
+    </div>
+  </div></section>
+  <section id="turns" data-h="230"><div class="panel">
+    <div class="copy">
+      <h2>Eighteen ways to turn it</h2>
+      <p>Six faces. Each goes clockwise, anticlockwise or halfway round. That’s every move there is, so each one gets a note. Play them.</p>
+      <p class="keys">Keys: <kbd>R</kbd> <kbd>L</kbd> <kbd>U</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>B</kbd>, with <kbd>Shift</kbd> to reverse</p>
+    </div>
+    <div class="glyphs" id="glyphs" role="group" aria-label="The eighteen turns"></div>
+  </div></section>
+  <section id="coat" data-h="380"><div class="panel">
+    <div class="copy">
+      <h2>Light makes it slick</h2>
+      <p>The basic V11 is frosted. This one wears a clear coat, set hard by ultraviolet light, that turns every face to wet-look gloss and gives fingers more grip.</p>
+      <p class="keys">Your pointer carries an inspection lamp. Sweep it over the gloss.</p>
+    </div>
+  </div></section>
+  <section id="inside" data-h="780"><div class="panel">
+    <div class="copy beats" id="beats">
+      <div data-in="0" data-out=".17"><h2>See straight through it</h2><p>This is what makes the anniversary cube different. Under the colour, every working part is transparent.</p></div>
+      <div data-in=".21" data-out=".53"><h2>Now take it apart</h2><p>Twenty-six pieces around one ball. Only the six centres are screwed on.</p></div>
+      <div data-in=".57" data-out=".71"><h2>Under every cap</h2><p>Two toothed dials set tension and bounce. Between them, a pair of magnets pushes apart where a spring used to be.</p></div>
+      <div data-in=".75" data-out=".87"><h2>One clear corner</h2><p>Three magnets at the sides, one in the foot. The moulded scales hold a film of lubricant.</p></div>
+    </div>
+    <ul class="tags" id="tags">
+      <li data-at="cap"><b>Colour cap</b></li>
+      <li data-at="mint"><b>Dials</b></li>
+      <li data-at="shell"><b>Clear shell</b></li>
+      <li data-at="capsule"><b>Magnet capsule</b></li>
+      <li data-at="core"><b>Ball core</b></li>
+    </ul>
+  </div></section>
+  <section id="magnets" data-h="520"><div class="panel">
+    <div class="copy">
+      <h2><span class="big" id="magN">0</span> magnets</h2>
+      <ol class="mags" id="mags">
+        <li><b>48</b> sit between corners and edges and pull each layer into line</li>
+        <li><b>20</b> ride in the ball core</li>
+        <li><b>20</b> face them from the foot of each piece</li>
+        <li><b>12</b> push apart under the caps, instead of springs</li>
+      </ol>
+    </div>
+  </div></section>
+  <section id="feel" data-h="240"><div class="panel">
+    <div class="copy">
+      <h2>64 ways to feel</h2>
+      <p>Two dials under each cap, eight settings each. Pick a square and watch how the layer lands.</p>
+      <p class="read" id="read" aria-live="polite"></p>
+    </div>
+    <div class="padwrap"><div class="pad" id="pad" role="group" aria-label="Tension and bounce settings"></div><span class="ax x">Tighter</span><span class="ax y">Bouncier</span></div>
+  </div></section>
+  <section id="last" data-h="190"><div class="panel">
+    <div class="copy">
+      <h2>One turn left</h2>
+      <p id="lastP">Scrolling made the other nineteen. This one’s yours: swing the top layer to the left.</p>
+      <button class="btn" id="lastB" type="button"><span>Turn it for me</span></button>
+    </div>
+  </div></section>
+  <section id="speed" data-h="250" hidden><div class="panel">
+    <div class="clock" id="clock" aria-hidden="true"><span>0</span><span class="pt">.</span><span>0</span><span>0</span></div>
+    <div class="copy">
+      <h2>Now at record pace</h2>
+      <p>On 25 May 2025, Yiheng Wang set a 3.91-second average on a WeiLong V11. It was the first official average under four seconds. Here are forty turns in 3.91.</p>
+      <div class="row"><button class="btn" id="again" type="button"><span>Again</span></button><button class="btn" id="slow" type="button"><span>At quarter speed</span></button></div>
+    </div>
+  </div></section>
+  <section id="yours" data-h="100" hidden><div class="panel">
+    <div class="copy">
+      <h2>Your turn</h2>
+      <p id="youP">Scramble it, then solve it. The clock starts on your first turn. Every solve becomes a tune you can send.</p>
+      <p class="timer" id="timer" role="timer">0.00</p>
+      <div class="row"><button class="btn solid" id="scramble" type="button"><span>Scramble</span></button><button class="btn" id="solve" type="button" disabled><span>Solve it for me</span></button><button class="btn" id="share" type="button" disabled><span>Copy link</span></button></div>
+    </div>
+    <footer>Unofficial fan project, not made or endorsed by MoYu. The model was built from scratch from reference photos. <a href="https://github.com/Vasiniks/wont">Source</a></footer>
+  </div></section>
+</main>
+<noscript><p class="nojs">This cube needs JavaScript to turn.</p></noscript>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+@import '@fontsource-variable/anybody/wdth.css';
+@import '@fontsource-variable/rubik/wght.css';
+:root { --ink: #fff; --bg: #C5201B; --pad: clamp(18px, 2.6vw, 44px); --out: cubic-bezier(.16, 1, .3, 1); --turn: cubic-bezier(.7, 0, .2, 1); font-family: 'Rubik Variable', system-ui, sans-serif; font-size: clamp(16px, .55vw + 10px, 20px); line-height: 1.45; color: var(--ink); background: var(--bg) }
+* { box-sizing: border-box; margin: 0 }
+html { scrollbar-width: none } html::-webkit-scrollbar { display: none }
+body { overflow-x: hidden; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent }
+canvas#gl, #wires { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none }
+#wires { z-index: 3; color: var(--ink) } #wires path { fill: none; stroke: currentColor; stroke-width: 1.25; opacity: var(--o, 0) } #wires .halo { stroke: var(--bg); stroke-width: 5 } #wires circle { stroke: var(--bg); stroke-width: 2; fill: currentColor; opacity: var(--o, 0) }
+#grab { position: fixed; z-index: 2; left: 0; top: 0; border-radius: 30%; touch-action: pan-y; cursor: grab } #grab.lock { touch-action: none } #grab.held { cursor: grabbing } #grab[hidden] { display: none }
+main { position: relative; z-index: 4; pointer-events: none }
+section { position: relative } section[hidden] { display: none }
+.panel { position: fixed; inset: 0; height: 100svh; visibility: hidden } .panel.active { visibility: visible }
+.panel :is(button, a, .pad, .glyphs) { pointer-events: auto }
+.copy { position: absolute; left: var(--pad); bottom: var(--pad); width: min(25rem, 30vw) }
+h1, h2, .btn, .mark, .count, .tags b, .glyphs, .clock, .timer, .big { font-family: 'Anybody Variable', 'Rubik Variable', sans-serif; font-stretch: 100% }
+h1, h2 { font-weight: 860; font-size: clamp(1.9rem, 3.1vw, 3.5rem); line-height: .98; letter-spacing: -.012em; margin-bottom: .42em; text-wrap: balance }
+.copy p { text-wrap: pretty } .copy p + p, .copy .row, .copy > .btn { margin-top: 1rem }
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .12em; margin-bottom: -.12em } .w > i { display: inline-block; font-style: normal; will-change: transform }
+.load { font-variant-numeric: tabular-nums; min-height: 1.45em }
+kbd { font: 600 .8em 'Rubik Variable', sans-serif; border: 1.5px solid; border-radius: 6px; padding: .12em .42em }
+
+.hud { position: fixed; z-index: 6; inset: auto 0 calc(var(--pad) - 6px); display: flex; justify-content: center; pointer-events: none; color: var(--ink) } .hud > * { pointer-events: auto }
+#sound { background: var(--bg); border-radius: 13px }
+#sound { appearance: none; border: 0; font: inherit; color: inherit; box-sizing: border-box; display: flex; align-items: center; gap: .6rem; min-height: 48px; padding: 0 1.1rem; font-size: .9rem; font-weight: 500; cursor: pointer }
+.bars { display: flex; gap: 3px; align-items: center; height: 18px } .bars i { width: 3px; height: 4px; background: currentColor; border-radius: 2px; transition: height .3s }
+[aria-pressed=true] .bars i { animation: eq .9s ease-in-out infinite alternate } .bars i:nth-child(2) { animation-delay: -.35s !important } .bars i:nth-child(3) { animation-delay: -.7s !important } .bars i:nth-child(4) { animation-delay: -.2s !important }
+@keyframes eq { from { height: 4px } to { height: 17px } }
+.count { position: fixed; z-index: 5; right: var(--pad); bottom: var(--pad); display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; transition: transform .7s var(--turn), opacity .4s } .count.gone { transform: translateY(140%); opacity: 0 }
+.reel { display: flex; align-items: flex-start; font-size: clamp(3.4rem, 8.4vw, 9rem); font-weight: 900; line-height: .86; height: .86em; overflow: hidden; font-variant-numeric: tabular-nums } .reel > span { display: block; transition: transform .55s var(--turn) } .reel b { display: block; height: .86em; font-weight: inherit }
+.unit { font: 500 .95rem 'Rubik Variable', sans-serif; margin-top: .5rem }
+
+.btn { position: relative; border: 0; font-size: 1rem; font-weight: 750; min-height: 48px; padding: 0 1.25em; border-radius: 13px; cursor: pointer; color: var(--bg); background: var(--ink); overflow: hidden; transition: font-stretch .45s var(--out), scale .2s var(--out), opacity .3s }
+.btn:hover:not(:disabled) { font-stretch: 122% } .btn:active { scale: .96 } .btn:disabled { opacity: .45; cursor: not-allowed } .row { display: flex; flex-wrap: wrap; gap: .6rem }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 10px }
+
+.glyphs { position: absolute; inset: calc(var(--pad) + 3.4rem) var(--pad) auto; height: min(56svh, 36rem); display: grid; grid-template-columns: repeat(3, 1fr) minmax(38vh, 1.75fr) repeat(3, 1fr); grid-template-rows: repeat(3, 1fr) }
+.glyphs button { all: unset; box-sizing: border-box; display: grid; place-items: center; cursor: pointer; font-weight: 900; font-size: clamp(2rem, 7.4vw, 8.4rem); line-height: 1; font-stretch: 62%; border-radius: 18px; transition: font-stretch .5s var(--out), color .2s, background-color .25s; touch-action: manipulation }
+.glyphs button > span { display: inline-block; will-change: transform } .glyphs button:hover { font-stretch: 112%; color: var(--c) } .glyphs button.hit { background: var(--c); color: var(--on); font-stretch: 122%; transition-duration: .06s } .glyphs button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px }
+.glyphs button:nth-child(6n+4) { grid-column: 5 } .glyphs sup { font-size: .55em; vertical-align: .55em; line-height: 0 }
+
+#coat .copy, #magnets .copy, #beats > div { background: var(--bg); border-radius: 24px; padding: 1.5rem 1.6rem 1.6rem; width: min(27rem, 34vw) } #coat .copy, #magnets .copy { left: calc(var(--pad) - 4px); bottom: calc(var(--pad) - 4px) }
+#beats > div { position: absolute; left: -4px; bottom: -4px; visibility: hidden; opacity: 0 } #beats > div.on { visibility: visible }
+.tags { list-style: none; padding: 0 } .tags li { position: absolute; left: 0; top: 0; width: max-content; opacity: 0; line-height: 1.2; will-change: transform } .tags li { background: var(--bg); border-radius: 13px; padding: .5rem .8rem } .tags b { display: block; font-weight: 800; font-size: 1.12rem } .tags span { font-size: .92rem }
+.big { font-size: 2.6em; font-weight: 900; line-height: .8; display: block; font-variant-numeric: tabular-nums; letter-spacing: -.02em }
+.mags { list-style: none; padding: 0; display: grid; gap: .55rem } .mags li { display: grid; grid-template-columns: 3.1rem 1fr; align-items: baseline; opacity: .62; transition: opacity .4s, transform .6s var(--out) } .mags b { font: 900 1.6rem/1 'Anybody Variable', sans-serif; font-variant-numeric: tabular-nums } .mags li.on { opacity: 1; transform: translateX(.6rem) }
+.padwrap { position: absolute; right: var(--pad); top: 50%; translate: 0 -54%; width: min(27vw, 46vh, 26rem) } .pad { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; touch-action: none }
+.pad button { all: unset; display: grid; place-items: center; cursor: pointer } .pad button::after { content: ''; width: calc(26% + var(--k) * 58%); aspect-ratio: 1; border-radius: 34%; background: var(--ink); transition: width .5s var(--out), background-color .2s, rotate .6s var(--out) } .pad button.on::after { background: #fff; rotate: 90deg; width: 92% } .pad button:focus-visible { outline: 3px solid var(--ink) }
+.ax { position: absolute; font-size: .92rem; font-weight: 500 } .ax.x { right: 0; top: calc(100% + .5rem) } .ax.y { left: 0; bottom: calc(100% + .4rem) } .read { font-variant-numeric: tabular-nums; font-weight: 600 }
+.clock { position: absolute; inset: calc(var(--pad) + 2.6rem) var(--pad) auto; display: flex; justify-content: center; font-weight: 900; font-size: min(33vw, 58svh); line-height: .8; font-variant-numeric: tabular-nums; z-index: -1 } .clock span { font-stretch: 100%; width: .82em; text-align: center } .clock .pt { width: .34em }
+.timer { font-weight: 900; font-size: clamp(3rem, 6vw, 6rem); line-height: .9; font-variant-numeric: tabular-nums }
+footer { position: absolute; right: var(--pad); bottom: var(--pad); width: min(19rem, 40vw); font-size: .82rem; text-align: right } footer a { color: inherit }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.skip { position: fixed; z-index: 20; left: 50%; top: -80px; translate: -50%; background: #fff; color: #1b1615; padding: .8rem 1.2rem; border-radius: 0 0 12px 12px } .skip:focus { top: 0 }
+
+@media (max-width: 860px), (max-aspect-ratio: 1/1) {
+  .copy { width: auto; right: var(--pad); padding-right: 0 } h1, h2 { font-size: clamp(1.8rem, 8.2vw, 3rem) } .copy p { max-width: 34rem }
+  .hud { inset: calc(var(--pad) - 6px) var(--pad) auto; justify-content: flex-end } .count { bottom: auto; top: calc(var(--pad) + 3.4rem); right: calc(var(--pad) - 4px); background: var(--bg); border-radius: 18px; padding: .5rem .8rem .7rem } .count.gone { transform: translateX(140%) } .reel { font-size: 3.6rem } .unit { font-size: .82rem; margin-top: .3rem }
+  .keys { display: none } .glyphs { inset: auto var(--pad) 15.5rem; height: 9.6rem; grid-template-columns: repeat(6, 1fr) } .glyphs button { font-size: 1.75rem } .glyphs button:nth-child(6n+4) { grid-column: auto }
+  .padwrap { right: 50%; translate: 50% 0; top: auto; bottom: 14.5rem; width: min(58vw, 30svh) } .tags span { display: none } .tags b { font-size: .92rem }
+  .clock { top: calc(var(--pad) + 3.6rem); font-size: 42vw } footer { position: static; width: auto; text-align: left; margin: 0 } #yours .panel { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--pad); gap: 1rem } #yours .copy { position: static }
+  #coat .copy, #magnets .copy, #beats > div { width: auto; right: 0; padding: 1.1rem 1.2rem 1.2rem } #coat .copy, #magnets .copy { right: calc(var(--pad) - 4px) } #beats { bottom: var(--pad) } .mags { gap: .3rem; font-size: .92rem } .mags b { font-size: 1.25rem } .big { font-size: 2em }
+}
+@media (max-height: 560px) and (orientation: landscape) { :root { font-size: 14px } .copy { width: 34vw } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important } }
+/* no 3D available: the page becomes a plain, readable document */
+.flat canvas, .flat #grab, .flat .count, .flat .glyphs, .flat .padwrap, .flat .clock, .flat .btn, .flat #sound, .flat .timer, .flat .load { display: none } .flat .panel { position: static; visibility: visible; height: auto; padding: 5rem var(--pad) 1rem } .flat .copy, .flat .tags li, .flat footer { position: static; opacity: 1; width: auto; max-width: 36rem; text-align: left; margin-bottom: .6rem }
+
+.flat section { height: auto !important }
