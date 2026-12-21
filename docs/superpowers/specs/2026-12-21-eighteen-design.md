@@ -44,3 +44,12 @@ This section replaces anything above that disagrees with it.
 - **New chapter, `parts`:** corner, edge, centre, core. Everything else clears the stage (`solo`), the piece opens part by part (`o1` to `o4`) and shuts again. Each part has its own leave order, distance and sound.
 - **`feel`:** opens inside the mechanism. Scroll runs both dials end to end, one click per notch. The grid turns the same dials.
 - **Sound:** `src/foley.js` rings modelled resonances from modelled impacts. The room dries out and brightens as the camera closes in.
+
+## Third revision (2026-12-21)
+
+- **Adjuster, corrected from photos of a real one:** no screws. The core's arm ends in a T that locks into a mint button. Under it: a ring magnet, a second ring in the floor of a mint cup, one orange dial (16 teeth, 1 to 8 twice, gaps that only widen outwards), the clear housing. The dial sets tension, the cup sets bounce. More bounce brings the rings closer.
+- **`magnets`, last act:** a layer is held off its mark and let go; it speeds up into line and rings. The visitor can do it by hand.
+- **`last`:** the top layer tugs the right way and an arrow shows the path. Any sideways drag on the cube counts, and the wrong way only gives a little.
+- **Coat:** two octaves of tiling Perlin noise tilt the gloss by a fraction of a degree, differently on every piece.
+- **Sound:** CC0 recordings of magnets and of a cube turning, layered over the modelled foley, which still works alone if they fail to load.
+- **Speed:** see the README. Each step was compared with the unoptimised build pixel by pixel.

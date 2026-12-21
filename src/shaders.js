@@ -52,10 +52,11 @@ export const panoMat = {
 }
 
 // Clear plastic. Everything it writes is additive, so draw order never matters and every layer shows.
+// Buffers: colour | refraction x y, lens blur x coverage, coverage | gloss, thickness. The number of layers is the coverage the colour buffer does not explain.
 // It shares the solids' multisampled depth, so its edges are exactly as clean as theirs.
 export const clearMat = {
   vertexShader: /* glsl */ `
-  varying vec3 vN, vV, vCube, vP, vPN;
+  centroid varying vec3 vN, vV, vCube, vP, vPN; // read inside the triangle, or its edges sparkle
   #ifdef CAP
   attribute vec3 aA, aB, aC; varying vec3 vA, vB, vC;
   #endif
@@ -70,8 +71,8 @@ export const clearMat = {
     vV = -v.xyz; gl_Position = projectionMatrix * v;
   }`,
   fragmentShader: /* glsl */ `
-  layout(location=0) out vec4 oSolid; layout(location=1) out vec4 oBend; layout(location=2) out vec4 oSpec; layout(location=3) out vec4 oLens;
-  varying vec3 vN, vV, vCube, vP, vPN;
+  layout(location=0) out vec4 oSolid; layout(location=1) out vec4 oBend; layout(location=2) out vec4 oSpec;
+  centroid varying vec3 vN, vV, vCube, vP, vPN; // read inside the triangle, or its edges sparkle
   #ifdef CAP
   varying vec3 vA, vB, vC;
   #endif
@@ -85,7 +86,7 @@ export const clearMat = {
     return h;
   }
   void main(){
-    oSolid = vec4(0.); oLens = vec4(lensOf(vV.z), 1., 0., 0.) * .2 * uAmt;
+    oSolid = vec4(0.);
     #ifdef CAP
     float scan = vCube.x - vCube.z * .3 - uXray; if (scan > 0.) discard;
     #else
@@ -96,7 +97,8 @@ export const clearMat = {
     vec3 an = abs(vPN); vec2 sp = an.x > an.y && an.x > an.z ? vP.yz : an.y > an.z ? vP.xz : vP.xy;
     float inner = smoothstep(.93, .99, max(an.x, max(an.y, an.z))) * smoothstep(12.5, 13.5, min(sp.x, sp.y)) * smoothstep(25.5, 24.5, max(sp.x, sp.y));
     inner *= 1. - smoothstep(.10, .30, fwidth(sp.x) + fwidth(sp.y));
-    if (inner > .01) { float h = scales(sp) * inner; vec3 dx = dFdx(vV), dy = dFdy(vV); vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); N = normalize(abs(det) * N + sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * .4); }
+    if (inner > .01) { vec3 dx = dFdx(vV), dy = dFdy(vV); vec2 gh = (vec2(scales(sp + vec2(.03, 0.)), scales(sp + vec2(0., .03))) - scales(sp)) / .03 * inner, px = dFdx(sp), py = dFdy(sp); // slope from the shape itself, not from 2x2 pixel blocks
+      vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); N = normalize(abs(det) * N + sign(det) * (dot(gh, px) * r1 + dot(gh, py) * r2) * .4); }
     #endif
     float nv = clamp(dot(N, V), 0., 1.), g = 1. - nv, g2 = g*g;
     float F = .04 + .96 * g2*g2*g;
@@ -105,13 +107,13 @@ export const clearMat = {
     vec3 s = min(studioAt(uViewInv * reflect(-V, N), lod), vec3(3.)) * F * (side > 0. ? 1. : .5);
     float depth = 27.75 - max(abs(vCube.x), max(abs(vCube.y), abs(vCube.z)));
     float ao = mix(1., exp(-max(depth, 0.) * .13), uClosed) * uAmt, rim = g2 * g, dim = uClosed * (1. - exp(-max(depth, 0.) * .3));
-    // r,g: refraction. b: optical thickness. a: layer count
-    oBend = vec4(N.xy * (.22 + .70*g) * side, rim * 1.1 + .16 + .6 * dim, 1.) * uAmt;
-    oSpec = vec4(s * ao, (.035 + .16 * g2) * ao);
+    float lens = lensOf(vV.z); const vec3 HAZE = vec3(.43,.44,.47); // light every wall scatters
+    oBend = vec4(N.xy * (.22 + .70*g) * side, lens * .2, .2) * uAmt;
+    oSpec = vec4(s * ao * .8 + HAZE * (.035 + .16 * g2) * ao, (rim * 1.1 + .16 + .6 * dim) * uAmt);
     #ifdef CAP
     vec3 lp = vP; vec3 tint = CAP == 1 ? vA : (lp.x >= lp.y && (CAP == 2 || lp.x >= lp.z)) ? vA : (CAP == 2 || lp.y >= lp.z) ? vB : vC;
-    oBend = vec4(N.xy * .30 * g * side, rim * .5 + .03, .4);
-    oSpec = vec4(s * .8 + tint * (.06 + .5 * g2) + vec3(.8,.93,1.) * exp(-scan * scan * .35) * .8, .006 + .05 * g2);
+    oBend = vec4(N.xy * .30 * g * side, lens * .08, .08);
+    oSpec = vec4((s * .8 + tint * (.06 + .5 * g2) + vec3(.8,.93,1.) * exp(-scan * scan * .35) * .8) * .8 + HAZE * (.006 + .05 * g2), rim * .5 + .03);
     #endif
   }`,
 }
@@ -120,9 +122,9 @@ export const compositeMat = {
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
   fragmentShader: /* glsl */ `
   varying vec2 vUv;
-  uniform sampler2D tA, tB, tSolid, tBend, tSpec;
+  uniform sampler2D tA, tB, tSolid, tBend, tSpec, tShade; uniform vec2 uShade;
   uniform vec3 bgA, toneA, accA, bgB, toneB, accB;
-  uniform vec2 uRes, uMag, uHub; uniform float uT, uVert, uField, uFieldB, uTime, uFade, uDpr, uCalm, uShadow, uFlash, uLampOn, uClosed; uniform vec2 uShift;
+  uniform vec2 uRes, uOrg, uSize, uMag, uHub; uniform float uT, uVert, uField, uFieldB, uTime, uFade, uDpr, uCalm, uShadow, uFlash, uLampOn, uClosed; uniform vec2 uShift;
   uniform vec3 uRow, uCol, uSlice;
   float needles(vec2 frag, out float hot){
     float cell = 46. * uDpr; vec2 id = floor(frag / cell), p = (fract(frag / cell) - .5) * cell, c = (id + .5) * cell;
@@ -165,27 +167,32 @@ export const compositeMat = {
     return board(clamp(q, 0., 1.), first ? 0. : 1.) * shade;
   }
   void main(){
-    vec4 bend = textureLod(tBend, vUv, 0.), spec = textureLod(tSpec, vUv, 0.);
+    // the cube's buffers cover a window of the screen; far enough from it there is only page
+    vec2 at = (gl_FragCoord.xy - uOrg) / uSize, k = uRes / uSize, lr = (gl_FragCoord.xy - uMag) / uRes.y; float lamp = 1. + .20 * uLampOn * exp(-dot(lr, lr) * 6.);
+    vec2 out2 = abs(at - .5); if (any(greaterThan(out2, .5 + (.09 * uRes.y + 256.) / uSize))) { gl_FragColor = vec4(mix(page(vUv) * lamp, vec3(1.), uFlash), 1.);
+      #include <colorspace_fragment>
+      return; }
+    vec4 bend = vec4(0.), spec = bend, here = bend; if (max(out2.x, out2.y) < .5) { bend = textureLod(tBend, at, 0.); spec = textureLod(tSpec, at, 0.); here = textureLod(tSolid, at, 0.); }
     vec2 px = vec2(uRes.y / uRes.x, 1.);
     vec2 off = -bend.xy / (1. + .30 * length(bend.xy)) * .019 * px;
-    float cover = smoothstep(0., .5, bend.a);
+    float layers = max(bend.a - here.a, 0.) * 5., cover = smoothstep(0., .5, layers);
     // light scatters a little in every wall it crosses, so what sits behind several of them softens
-    float fog = clamp(bend.a * .34 - .1, 0., 2.4) * (1. - uClosed); off *= 1. - .85 * uClosed; // shut, you only see slivers: keep them crisp and dark
-    vec4 sR = textureLod(tSolid, vUv + off * .35, fog), sG = sR, sB = sR; vec3 bd;
+    float fog = clamp(layers * .34 - .1, 0., 2.4) * (1. - uClosed); off *= 1. - .85 * uClosed; // shut, you only see slivers: keep them crisp and dark
+    vec4 sR = here, sG = sR, sB = sR; vec3 bd;
     if (cover > .001) {
-      sG = textureLod(tSolid, vUv + off * .385, fog); sB = textureLod(tSolid, vUv + off * .42, fog);
+      sR = textureLod(tSolid, at + off * k * .35, fog); sG = textureLod(tSolid, at + off * k * .385, fog); sB = textureLod(tSolid, at + off * k * .42, fog);
       bd = vec3(page(vUv + off).r, page(vUv + off * 1.07).g, page(vUv + off * 1.14).b);
     } else bd = page(vUv);
     // the lamp in your hand lights the page as well, and pushes the shadow away from itself
-    vec2 lr = (gl_FragCoord.xy - uMag) / uRes.y; bd *= 1. + .20 * uLampOn * exp(-dot(lr, lr) * 6.);
-    vec2 so = vUv + (vec2(-.012, .034) - uShift) * px;
-    float sh = textureLod(tSolid, so, 4.5).a * .3 + textureLod(tSolid, so + vec2(-.006,.014), 6.).a * .4 + textureLod(tSolid, so + vec2(-.01,.026), 7.).a * .3;
+    bd *= lamp;
+    vec2 z = uRes / uShade, so = (vUv + (vec2(-.012, .034) - uShift) * px) * z;
+    float sh = textureLod(tShade, so, .5).r * .3 + textureLod(tShade, so + vec2(-.006,.014) * z, 2.).r * .4 + textureLod(tShade, so + vec2(-.01,.026) * z, 3.).r * .3;
     bd *= 1. - .46 * sh * uShadow;
     vec3 c = bd * (1. - sG.a) + vec3(sR.r, sG.g, sB.b);
-    float thick = bend.b; c *= exp(-thick * vec3(.46, .44, .41));
+    float thick = spec.a; c *= exp(-thick * vec3(.46, .44, .41));
     vec3 haze = mix(vec3(.60,.61,.63), bgA, .22); c = mix(c, haze * mix(1., .16, uClosed), .34 * (1. - exp(-thick * .55)));
     // roll the stacked highlights off so dense areas keep their shape instead of burning out
-    vec3 gl = vec3(.86,.88,.94) * spec.a * .5 + spec.rgb * .8; gl = 1. - exp(-gl);
+    vec3 gl = spec.rgb; gl = 1. - exp(-gl);
     c = c + gl * (1. - .55 * c);
     c = mix(c, vec3(1.), uFlash);
     gl_FragColor = vec4(c, 1.);
@@ -198,24 +205,31 @@ export const dofMat = {
   vertexShader: compositeMat.vertexShader,
   fragmentShader: /* glsl */ `
   layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
-  varying vec2 vUv; uniform sampler2D tSolid, tBend, tSpec, tLens; uniform vec2 uRes; uniform float uDof, uDpr;
+  varying vec2 vUv; uniform sampler2D tSolid, tBend, tSpec; uniform vec2 uOrg, uSize; uniform float uDof, uDpr;
   // signed blur radius in pixels (minus = nearer than focus), averaged with the same coverage as the colour; w = how much is there at all
-  vec2 lens(vec2 uv){ vec2 l = textureLod(tLens, uv, 0.).rg; return vec2(l.r / max(l.g, .001) * uDof * uDpr, clamp(l.g * 2.5, 0., 1.)); }
+  vec2 lens(vec4 b){ vec2 l = b.ba; return vec2(l.r / max(l.g, .001) * uDof * uDpr, clamp(l.g * 2.5, 0., 1.)); }
   void main(){
-    vec2 me = lens(vUv), px = 1. / uRes; float R = abs(me.x) * me.y;
-    for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 d = vec2(cos(a), sin(a)); for (float q = 4.; q < 14.; q += 4.5) { vec2 l = lens(vUv + d * px * q * uDpr); R = max(R, abs(l.x) * l.y); } }
-    vec4 c0 = textureLod(tSolid, vUv, 0.), c1 = textureLod(tBend, vUv, 0.), c2 = textureLod(tSpec, vUv, 0.);
+    vec4 c1 = textureLod(tBend, vUv, 0.); vec2 me = lens(c1), px = 1. / uSize; float R = abs(me.x) * me.y;
+    for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 d = vec2(cos(a), sin(a)); for (float q = 4.; q < 14.; q += 4.5) { vec2 l = lens(textureLod(tBend, vUv + d * px * q * uDpr, 0.)); R = max(R, abs(l.x) * l.y); } }
+    vec4 c0 = textureLod(tSolid, vUv, 0.), c2 = textureLod(tSpec, vUv, 0.);
     if (R < .75) { o0 = c0; o1 = c1; o2 = c2; return; }
-    vec4 a0 = c0, a1 = c1, a2 = c2; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.283 / 6.;
+    vec4 a0 = c0, a1 = c1, a2 = c2; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uOrg, vec2(.06711056, .00583715)))) * 6.283 / 6.;
     float mine = mix(1e3, abs(me.x), me.y), deep = mix(1e3, me.x, me.y);
     for (int i = 0; i < TAPS; i++) {
-      float r = sqrt((float(i) + .5) / float(TAPS)) * R, a = float(i) * 2.39996 + j; vec2 uv = vUv + vec2(cos(a), sin(a)) * r * px, l = lens(uv);
+      float r = sqrt((float(i) + .5) / float(TAPS)) * R, a = float(i) * 2.39996 + j; vec2 uv = vUv + vec2(cos(a), sin(a)) * r * px; vec4 b = textureLod(tBend, uv, 0.); vec2 l = lens(b);
       // a tap reaches this pixel if it is blurred that far, or if this pixel is itself blurred enough to see round
       float behind = smoothstep(.0, 1.5, mix(1e3, l.x, l.y) - deep), reach = mix(abs(l.x) * l.y, min(mine, mix(1e3, abs(l.x), l.y)), behind);
       if (me.y < .01 && l.y < .01) reach = 0.;
       float k = smoothstep(r - 1.2 * uDpr, r + .8 * uDpr, reach);
-      a0 += mix(c0, textureLod(tSolid, uv, 0.), k); a1 += mix(c1, textureLod(tBend, uv, 0.), k); a2 += mix(c2, min(textureLod(tSpec, uv, 0.), vec4(4.)), k);
+      if (k > 0.) { a0 += mix(c0, textureLod(tSolid, uv, 0.), k); a1 += mix(c1, b, k); a2 += mix(c2, min(textureLod(tSpec, uv, 0.), vec4(4., 4., 4., 99.)), k); } else { a0 += c0; a1 += c1; a2 += c2; }
     }
     float w = float(TAPS) + 1.; o0 = a0 / w; o1 = a1 / w; o2 = a2 / w;
   }`,
+}
+
+// The cube's silhouette over the whole screen at 1/16 size: its own mipmaps make the soft shadow, so the big buffers need no empty border.
+export const shadeMat = {
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0., 1.); }`,
+  fragmentShader: `uniform sampler2D tSolid; uniform vec2 uOrg; layout(location=0) out vec4 o;
+  void main(){ ivec2 p = ivec2(gl_FragCoord.xy) - ivec2(uOrg / 16. + .5), s = textureSize(tSolid, 4); bool on = all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, s)); o = vec4(on ? texelFetch(tSolid, p, 4).a : 0.); }`,
 }

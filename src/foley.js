@@ -39,8 +39,6 @@ export const RECIPES = {
   // nickel-plated magnet let go, and magnet slapping home
   tink: (fs) => many(5, (s) => strike(fs, 190, [[0, 1, 0.05, 0.2]], STEEL, { seed: s + 70, spread: 0.04 })),
   clink: (fs) => many(4, (s, r) => strike(fs, 170, [[0, 0.7, 0.06, 0.2], [2.6 + r(), 1, 0.07], [4.9 + r(), 0.45, 0.07], [6.4 + r(), 0.2, 0.07]], [...scale(STEEL, 0.92, 0.6), ...scale(SMALL, 0.9)], { seed: s + 80, drop: [260, 150, 14, 0.22] })),
-  // a fine thread running out, each turn a little faster
-  screw: (fs) => many(2, (s, r) => { const h = []; let t = 0; for (let i = 0; i < 15; i++) { h.push([t, 0.35 + 0.5 * r() * (0.4 + i / 15), 0.12, 0.8]); t += 34 - i * 1.5 + r() * 4 } return strike(fs, 480, h, [...scale(STEEL, 0.62, 0.35), ...scale(SMALL, 1.1, 0.7)], { seed: s + 90 }) }),
   // plastic sliding on lubricated plastic: thousands of tiny contacts
   slide: (fs) => many(3, (s, r) => { const h = []; for (let t = 0; t < 520; t += 0.25 + r() * 1.3) h.push([t, 0.15 + r() ** 3, 0.09, 1]); return strike(fs, 560, h, [...scale(PLASTIC, 1.05, 0.07), ...scale(PLASTIC, 0.83, 0.06)], { seed: s + 100, spread: 0.12 }) }),
   // a wooden-bar note at 330 Hz; playback rate sets the pitch

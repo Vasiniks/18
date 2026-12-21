@@ -68,72 +68,113 @@ def center_cap(x,y,z):
     i=rmax(sq(x,y,7.95,6.2),z-26.3,.8); c=cut(o,i,.2)
     slot=rmaxn([np.abs(np.abs(mn(np.abs(x),np.abs(y)))-3.4)-1.0,slab(z,24.4,25.0),7.0-mx(np.abs(x),np.abs(y))],.1)
     return cut(c,slot,.12)
-def center_clear(x,y,z):
-    rr=x*x+y*y; rho=np.sqrt(rr)
-    o=rmax(sq(x,y,8.75,6.9),slab(z,15.2,23.35),.7)
-    c=cut(o,rmax(sq(x,y,7.8,6.0),slab(z,16.3,30),.6),.25)
+STEP=.15 # one click, in height
+def stairs(th): # two flights of eight steps in one turn, 0..7
+    u=((th/np.pi)%1)*8; k=np.floor(u); f=u-k
+    up=np.clip((f-.86)/.14,0,1); up=up*up*(3-2*up)
+    return np.where(k<7,k+up,7*(1-up))
+def pol(x,y): return np.sqrt(x*x+y*y),np.arctan2(y,x)
+def stroke(px,py,pts): # distance to a polyline
+    d=1e9
+    for (ax,ay),(bx,by) in zip(pts[:-1],pts[1:]):
+        vx,vy=bx-ax,by-ay; t=np.clip(((px-ax)*vx+(py-ay)*vy)/max(vx*vx+vy*vy,1e-9),0,1); d=mn(d,np.sqrt((px-ax-t*vx)**2+(py-ay-t*vy)**2))
+    return d
+def arc(cx,cy,rx,ry,a,b,n=9): return [(cx+rx*np.cos(np.radians(a+(b-a)*i/n)),cy+ry*np.sin(np.radians(a+(b-a)*i/n))) for i in range(n+1)]
+GLYPH={ # drawn in a box about .8 wide and 1.2 tall, y up
+ '1':[[(-.2,.32),(.06,.6),(.06,-.6)]],'2':[arc(0,.26,.32,.34,165,-25)+[(-.34,-.6),(.36,-.6)]],
+ '3':[[(-.3,.6),(.3,.6),(-.02,.14)]+arc(0,-.24,.34,.36,85,-150)],'4':[[(.14,-.6),(.14,.6),(-.36,-.24),(.38,-.24)]],
+ '5':[[(.3,.6),(-.24,.6),(-.28,.08)]+arc(0,-.22,.34,.38,125,-145)],'6':[[(.2,.6),(-.26,-.06)]+arc(0,-.24,.33,.36,150,-210,14)],
+ '7':[[(-.34,.6),(.34,.6),(-.08,-.6)]],'8':[arc(0,.31,.26,.29,-90,270,14),arc(0,-.27,.33,.33,90,450,14)],
+ 'M':[[(-.42,-.55),(-.42,.55),(0,-.1),(.42,.55),(.42,-.55)]],'O':[arc(0,0,.45,.55,0,360,18)],
+ 'Y':[[(-.42,.55),(0,.02),(.42,.55)],[(0,.02),(0,-.55)]],'U':[[(-.4,.55),(-.4,-.12)]+arc(0,-.12,.4,.43,180,360)+[(.4,.55)]]}
+def glyphs(x,y,items,w): # tops point outwards
+    rho,th=pol(x,y); d=np.full_like(rho,9.)
+    for ch,at,R,k in items:
+        c,s=np.cos(at),np.sin(at); v=x*c+y*s-R; u=x*s-y*c
+        near=mx(np.abs(u),np.abs(v))<1.6
+        if np.any(near):
+            q=9.
+            for pts in GLYPH[ch]: q=mn(q,stroke(u[near]/k,v[near]/k,pts))
+            d[near]=mn(d[near],q*k-w)
+    return d
+def center_clear(x,y,z): # housing: rounded-square cup, a flight of stairs on its floor, and the tube the core's arm runs in
+    rho,th=pol(x,y); rr=rho*rho
+    o=rmax(sq(x,y,8.75,6.9),slab(z,14.9,23.35),.7)
+    c=cut(o,rmax(sq(x,y,7.9,6.1),slab(z,16.0,30),.6),.25)
     fl=rmaxn([sq(x,y,11.2,8.6),np.abs(z-(19.5+.0165*rr))-.62,6-rho],.45)
     c=rmin(c,fl,.7)
-    skirt=rmaxn([rho-7.2-.35*(15.6-z),np.abs(rho-6.1-.35*(15.6-z))-.55,slab(z,13.4,15.9)],.3)
+    skirt=rmaxn([rho-7.2-.35*(15.4-z),np.abs(rho-6.1-.35*(15.4-z))-.55,slab(z,13.4,15.7)],.3)
     c=rmin(c,skirt,.5)
-    return cut(c,rho-2.7,.3)
-def center_mint(x,y,z):
-    rho=np.sqrt(x*x+y*y)
-    c=rmin(cyl(rho,z,6.9,20.35,22.7,.3),cyl(rho,z,5.6,22.4,24.3,.4),.3)
-    c=cut(c,rmaxn([mn(np.abs(x),np.abs(y))-.75,23.4-z],.1),.15)
-    return cut(c,cyl(rho,z,2.6,10,23.7,.2),.2)
-TEETH=lambda th,n,p: np.tanh(3.2*np.cos(n*th+p))
-def dial_a(x,y,z): # upper dial, 24 teeth
-    rho=np.sqrt(x*x+y*y); th=np.arctan2(y,x)
-    a=rmin(cyl(rho,z,6.0+.34*TEETH(th,24,0),19.0,20.2,.12),cyl(rho,z,5.0,20.0,20.45,.12),.1)
-    a=cut(a,cyl(np.sqrt((x-4.75)**2+y*y),z,.42,20.2,21,.08),.08) # index mark
-    return cut(a,rho-3.9,.15)
-def dial_b(x,y,z): # lower dial, 16 teeth over eight cam steps
-    rho=np.sqrt(x*x+y*y); th=np.arctan2(y,x)
-    b=cyl(rho,z,5.75+.42*TEETH(th,16,.6),17.7,18.85,.12)
-    st=17.0+.55*(((th/np.pi*4)%1)); c=rmax(rho-5.3,mx(st-z,z-18.0),.12)
-    return cut(rmin(b,c,.08),rho-3.9,.15)
-def ring(z0): # one of the MagLev pair
-    def f(x,y,z): return rmaxn([np.sqrt(x*x+y*y)-3.75,2.25-np.sqrt(x*x+y*y),slab(z,z0,z0+1.2)],.18)
-    return f
-ring_a=ring(18.6); ring_b=ring(16.7)
-def screw(x,y,z):
-    rho=np.sqrt(x*x+y*y)
-    th=.12*np.sin(2*np.pi*z/.8-np.arctan2(y,x))
-    s=rmin(cyl(rho,z,1.02+th,9.5,20,.15),cyl(rho,z,2.1,20,21.4,.35),.2)
-    return cut(s,rmaxn([mn(np.abs(x),np.abs(y))-.28,mx(np.abs(x),np.abs(y))-1.35,20.7-z],.06),.08)
-def capsule(x,y,z):
-    rho=np.sqrt(x*x+y*y)
-    c=cut(cyl(rho,z,2.52,-2.3,0,.35),cyl(rho,z,1.62,-1.5,1,.15),.22)
+    c=mn(c,rmax(np.abs(rho-5.78)-.4,mx(15.6-z,z-16.3-STEP*stairs(th)),.05))
+    c=rmin(c,cyl(rho,z,1.98,15.2,19.7,.12),.25)
+    return cut(c,rho-1.5,.15)
+def dial(x,y,z): # the orange dial: stairs under and over, sixteen teeth, 1 to 8 twice round
+    rho,th=pol(x,y); st=STEP*stairs(th)
+    a=(th+np.pi/16)%(np.pi/8)-np.pi/16; g=np.abs(a)-np.pi/16 # g=0 midway between teeth
+    w=rho*np.sin(np.abs(g)); l=rho*np.cos(g)
+    lc=7.02; gap=np.where(l<lc,np.sqrt(w*w+(l-lc)**2)-.66,(w-.66-.16*(l-lc))*.987) # round valley, straight sides, only ever wider towards the rim
+    plate=rmax(rmax(rho-7.68,-gap,.3),slab(z,17.75,19.05),.14)
+    boss=cyl(rho,z,5.32,16.45,18.6,.12)
+    under=rmax(rho-6.0,mx(16.5+st-z,z-18.4),.08); over=rmax(rho-5.95,mx(17.9-z,z-19.3-st),.08)
+    s=mn(rmin(plate,boss,.1),mn(under,over))
+    s=cut(s,cyl(rho,z,5.28,17.45,30,.12),.1)
+    s=rmin(s,cyl(rho,z,2.92,17.0,20.2,.12),.12)
+    num=[(str(k%8+1),(k+1)*np.pi/8,6.88,.8) for k in range(16)]
+    s=mn(s,rmaxn([glyphs(x,y,num,.13),slab(z,18.8,19.34),5.9-rho,.06-gap,rho-7.6],.05))
+    return cut(s,rho-2.2,.12)
+def center_cup(x,y,z): # the mint cup: rides on the dial's stairs, holds the lower ring, and its two notches point at a number
+    rho,th=pol(x,y); st=STEP*stairs(th)
+    body=cyl(rho,z,5.12,18.15,23,.18)
+    ledge=rmax(rho-5.86,mx(19.5+st-z,z-23),.08)
+    flare=rmaxn([rho-(5.86+.74*np.clip((z-21.6)/1.3,0,1)**1.6),slab(z,21.2,23.9)],.16)
+    s=mn(rmin(body,ledge,.06),flare)
+    s=cut(s,cyl(rho,z,4.72,18.95,30,.15),.12); s=cut(s,rho-3.05,.14)
+    s=mn(s,rmaxn([np.abs(np.abs(y)-1.2)-.38,slab(np.abs(x),5.3,6.45),slab(z,21.3,23.5)],.12)) # ribs beside each notch
+    return cut(s,rmaxn([np.abs(y)-.8,5.45-np.abs(x),20.9-z],.1),.1)
+def center_button(x,y,z): # the mint button: MOYU round a well, and the keyhole the arm's T head turns in
+    rho,th=pol(x,y); R=lambda a,b: mx(np.abs(a)-1.72,np.abs(b)-.62)
+    s=rmin(cyl(rho,z,4.6,22.25,23.7,.2),cyl(rho,z,3.02,20.9,22.6,.12),.05)
+    s=mn(s,rmaxn([glyphs(x,y,[(c,-i*np.pi/2,3.15,.95) for i,c in enumerate('MOYU')],.13),slab(z,23.4,23.9)],.05))
+    s=cut(s,cyl(rho,z,1.85,23.0,30,.2),.2)
+    s=cut(s,rmaxn([R(x,y),22.2-z],.1),.1)           # the T rests across here
+    return cut(s,mn(rho-1.0,rmax(R(y,x),rho-1.75,.1)),.1) # and comes through here, a quarter turn away
+def ring(x,y,z): return rmaxn([np.sqrt(x*x+y*y)-4.5,3.12-np.sqrt(x*x+y*y),slab(z,0,1.3)],.2)
+def capsule(x,y,z): # spool: two rims, a ribbed waist
+    rho,th=pol(x,y)
+    waist=2.52-.42*np.clip((.62-np.abs(z+1.2))/.14,0,1)*(.5-.5*np.tanh(5*np.cos(8*th)-2.2))
+    c=cut(rmax(rho-waist,slab(z,-2.3,0),.22),cyl(rho,z,1.62,-1.5,1,.15),.22)
     return cut(c,rmaxn([np.abs(rho-2.05)-.16,-.22-z],.08),.1)
 def magnet(x,y,z): return cyl(np.sqrt(x*x+y*y),z,1.5,-2.2,-.12,.24)
 DIRS=[np.array(d)/np.linalg.norm(d) for d in [(a,b,c) for a in(-1,0,1) for b in(-1,0,1) for c in(-1,0,1)] if sum(map(abs,d))>=2]
-def core_clear(x,y,z):
+def core_clear(x,y,z): # one ball, six slim arms, each with a neck and a T head
     R=np.sqrt(x*x+y*y+z*z)
-    c=cut(R-9.3,R-8.35,.25)
+    c=cut(R-10.35,R-9.4,.25)
     for d in DIRS:
         t=x*d[0]+y*d[1]+z*d[2]; rho=np.sqrt(mx(R*R-t*t,0))
-        c=rmin(c,cyl(rho,t,2.2,5.6,8.9,.3),.35)
+        c=rmin(c,cyl(rho,t,2.2,6.7,9.9,.3),.35)
     for d in DIRS:
         t=x*d[0]+y*d[1]+z*d[2]; rho=np.sqrt(mx(R*R-t*t,0))
-        c=cut(c,cyl(rho,t,1.62,6.3,12,.15),.18)
+        c=cut(c,cyl(rho,t,1.62,7.6,14,.15),.18)
     ax=[(x,y,z),(y,z,x),(z,x,y)]
     for u,v,w in ax:
-        hexa=mx(np.abs(u),mx(np.abs(u*.5+v*.8660254),np.abs(u*.5-v*.8660254)))
-        aw=np.abs(w); arm=rmax(hexa-1.95,aw-14.9,.35)
-        c=rmin(c,rmin(arm,rmax(hexa-2.75,slab(aw,8.3,10.9),.35),.4),.6)
-        web=rmaxn([np.abs(u)-.4,np.abs(v)-3.2,aw-8.6],.2); c=rmin(c,web,.4)
-    for u,v,w in ax: c=cut(c,rmax(np.sqrt(u*u+v*v)-1.2,3-np.abs(w),.1),.15)
-    seam=rmax(np.abs(z+.0)-.13,9.1-R,.05); return cut(c,seam,.08)
+        aw=np.abs(w); rho=np.sqrt(u*u+v*v)
+        web=rmaxn([np.abs(u)-.4,np.abs(v)-3.2,aw-9.6],.2); c=rmin(c,web,.4)
+        arm=rmax(rmax(rho-1.36,np.abs(v)-1.22,.12),aw-20.2,.2) # flats on two sides
+        arm=rmin(arm,cyl(rho,aw,.84,18,22.6,.1),.25)
+        head=rmax(rho-.95,slab(aw,22.25,23.35),.16); tee=rmaxn([np.abs(u)-1.55,np.abs(v)-.5,slab(aw,22.25,22.9)],.14)
+        arm=mn(arm,rmin(head,tee,.12))
+        c=rmin(c,rmin(arm,cyl(rho,aw,2.7,9.2,11.0,.3),.5),.45)
+        c=cut(c,rmax(np.abs(rho-2.15)-.22,10.55-aw,.08),.1) # dimple round each arm
+    seam=rmax(np.abs(z)-.12,10.15-R,.05); return cut(c,seam,.08)
 C=lambda lo,hi:(np.array(lo,float),np.array(hi,float))
 PARTS={
  'corner_cap':(corner_cap,C([8.6]*3,[28.4]*3),1),'corner_clear':(corner_clear,C([2.0]*3,[27.4]*3),1),
  'edge_cap':(edge_cap,C([8.6,8.6,-9.9],[28.4,28.4,9.9]),1),'edge_clear':(edge_clear,C([2.6,2.6,-10],[27.4,27.4,10]),1),
- 'center_cap':(center_cap,C([-9.8,-9.8,22.6],[9.8,9.8,28.4]),.9),'center_clear':(center_clear,C([-12,-12,12.6],[12,12,24.2]),1),
- 'center_mint':(center_mint,C([-7.4,-7.4,20],[7.4,7.4,24.8]),.75),'dial_a':(dial_a,C([-7,-7,18.6],[7,7,20.9]),.6),'dial_b':(dial_b,C([-7,-7,16.4],[7,7,19.3]),.6),
- 'ring_a':(ring_a,C([-4.4,-4.4,18.1],[4.4,4.4,20.3]),.55),'ring_b':(ring_b,C([-4.4,-4.4,16.2],[4.4,4.4,18.4]),.55),'screw':(screw,C([-2.7,-2.7,9],[2.7,2.7,22]),.5),
+ 'center_cap':(center_cap,C([-9.8,-9.8,22.6],[9.8,9.8,28.4]),.9),'center_clear':(center_clear,C([-12,-12,12.6],[12,12,24.2]),.95),
+ 'center_cup':(center_cup,C([-7.2,-7.2,17.6],[7.2,7.2,24.4]),.6),'center_button':(center_button,C([-5.1,-5.1,20.4],[5.1,5.1,24.4]),.45),'dial':(dial,C([-8.1,-8.1,16],[8.1,8.1,20.9]),.5),
+ 'ring':(ring,C([-5,-5,-.5],[5,5,1.8]),.5),
  'capsule':(capsule,C([-3,-3,-2.8],[3,3,.5]),.45),'magnet':(magnet,C([-2,-2,-2.7],[2,2,.4]),.45),
- 'core_clear':(core_clear,C([-15.6]*3,[15.6]*3),1.15)}
+ 'core_clear':(core_clear,C([-24]*3,[24]*3),1.2)}
 def build(job):
     name,out,vox=job; f,(lo,hi),k=PARTS[name]; v=vox*k
     lo=lo-v*np.array([.317,.421,.237]); n=np.ceil((hi-lo)/v).astype(int)+2 # keep the grid off the part's own planes
