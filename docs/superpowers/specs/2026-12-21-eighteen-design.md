@@ -38,3 +38,9 @@ This section replaces anything above that disagrees with it.
 - **Cursor:** no custom cursor. The normal pointer carries an inspection lamp that lights the gloss, the page and the shadow.
 - **Edges:** 1.75 mm between colours and 1.3 mm at the seams, after comparing with photos.
 - **Rendering:** solids and clear plastic share one multisampled pass, and solids are tone mapped before the samples are averaged.
+
+## Second revision (2026-12-21)
+
+- **New chapter, `parts`:** corner, edge, centre, core. Everything else clears the stage (`solo`), the piece opens part by part (`o1` to `o4`) and shuts again. Each part has its own leave order, distance and sound.
+- **`feel`:** opens inside the mechanism. Scroll runs both dials end to end, one click per notch. The grid turns the same dials.
+- **Sound:** `src/foley.js` rings modelled resonances from modelled impacts. The room dries out and brightens as the camera closes in.

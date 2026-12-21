@@ -25,7 +25,7 @@ export class Stage {
     this.dofQ = new THREE.Mesh(this.quad.geometry, new THREE.ShaderMaterial({ ...dofMat, glslVersion: THREE.GLSL3, defines: { TAPS: lite ? 16 : 32 }, uniforms: this.du, depthTest: false, depthWrite: false })); this.dofQ.frustumCulled = false
     this.ds = new THREE.Scene(); this.ds.add(this.dofQ)
     this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera()
-    this.boards = {}; this.zero = new THREE.Color(0, 0, 0)
+    this.aim = new THREE.Vector3(); this.boards = {}; this.zero = new THREE.Color(0, 0, 0)
   }
   resize(w = innerWidth, h = innerHeight) {
     this.w = w; this.h = h
@@ -51,7 +51,7 @@ export class Stage {
     const { r, cam } = this; r.info.reset()
     cam.updateMatrixWorld(); this.cube.group.updateMatrixWorld(true); this.cube.clearMat.uniforms.uViewInv.value.setFromMatrix4(cam.matrixWorld)
     const g = this.cube.group, s = g.scale.x, k = this.key
-    if (!this.lite) { const R = 68 * s; k.target.position.copy(g.position); k.position.copy(g.position).add(this.kd ??= new THREE.Vector3(-0.75, 0.9, 1).normalize().multiplyScalar(400)); const c = k.shadow.camera; c.left = c.bottom = -R; c.right = c.top = R; c.near = 400 - R * 1.6; c.far = 400 + R * 1.6; c.updateProjectionMatrix(); k.shadow.normalBias = 0.22 * s; r.shadowMap.needsUpdate = this.cube.view.strip < 0.9 }
+    if (!this.lite) { const R = Math.min(68 * s, 105), at = 68 * s > 105 ? this.aim : g.position; k.target.position.copy(at); k.position.copy(at).add(this.kd ??= new THREE.Vector3(-0.75, 0.9, 1).normalize().multiplyScalar(400)); const c = k.shadow.camera; c.left = c.bottom = -R; c.right = c.top = R; c.near = 400 - 68 * s * 1.6; c.far = 400 + 68 * s * 1.6; c.updateProjectionMatrix(); k.shadow.normalBias = 0.22 * s; r.shadowMap.needsUpdate = this.cube.view.strip < 0.9 }
     r.setClearColor(this.zero, 0)
     r.setRenderTarget(this.solid); r.clear(); r.render(this.scene, cam)
     const soft = this.du.uDof.value > 0.02, src = soft ? this.blur.textures : this.solid.textures

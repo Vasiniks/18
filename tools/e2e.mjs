@@ -20,6 +20,14 @@ async function desktop() {
   await p.waitForTimeout(300); ok(w, 'first touch starts sound', await p.evaluate(() => window.__eighteen.sound.on === true))
   await p.click('#sound'); ok(w, 'sound button mutes', await p.evaluate(() => !window.__eighteen.sound.on && localStorage.getItem('sound') === 'off'))
   await at(p, 'turns', 0.3); await p.waitForTimeout(1200); await idle(p); let e0 = (await st(p)).extra.length; await p.keyboard.press('f'); await idle(p); ok(w, 'keyboard turn', (await st(p)).extra.length === e0 + 1); await p.click('#glyphs [data-m="L2"]'); await idle(p); ok(w, 'glyph turn', (await st(p)).extra.at(-1) === 'L2')
+  // close-ups: every part leaves its piece and comes home again; dials click once per notch
+  await p.evaluate(() => { const c = window.__eighteen.cube, P = c.on.part, D = c.on.dial; window.__log = { out: 0, home: 0, dial: [[], []] }; c.on.part = (s, o) => { window.__log[o ? 'out' : 'home']++; P(s, o) }; c.on.dial = (w, n) => { window.__log.dial[w].push(n); D(w, n) } })
+  await at(p, 'parts', 0.4); await p.waitForTimeout(1500); let j = await p.evaluate(() => ({ ...window.__log, busy: window.__eighteen.cube.busy })); ok(w, 'jumping into a close-up keeps one piece on show', j.out === 7 && j.home === 0 && !j.busy, `${j.out} out, ${j.home} home`)
+  await at(p, 'parts', 0.02); await p.waitForTimeout(900); await p.evaluate(() => { window.__log.out = window.__log.home = 0 })
+  const top0 = await p.evaluate(() => window.__eighteen.secs().find((x) => x.k === 'parts')); await at(p, 'parts', 0.02); await p.waitForTimeout(400)
+  for (let i = 0; i <= 44; i++) { await p.evaluate((y) => window.__eighteen.lenis().scrollTo(y, { immediate: true, force: true }), top0.top + top0.h * (0.02 + 0.74 * (i / 44))); await p.waitForTimeout(70) }
+  let lg = await p.evaluate(() => window.__log); ok(w, 'corner, edge and centre come apart and close', lg.out === 9 + 7 + 8 && lg.home === lg.out, `${lg.out} parts out, ${lg.home} home`)
+  await at(p, 'feel', 0.12); await p.waitForTimeout(900); await p.evaluate(() => (window.__log.dial = [[], []])); await p.click('#pad [data-x="6"][data-y="1"]'); await p.waitForTimeout(1500); lg = await p.evaluate(() => ({ ...window.__log, a: window.__eighteen.cube.dials.map((d) => d.n) })); ok(w, 'dials click once per notch', lg.a.join() === '6,1' && lg.dial.every((l) => l.every((n, i) => !i || Math.abs(n - l[i - 1]) === 1)), `tension ${lg.dial[0]} | bounce ${lg.dial[1]}`)
   await at(p, 'last', 0.55); await p.waitForTimeout(2500); await idle(p); let s = await st(p); ok(w, 'one turn left', s.story === 19 && !s.solved, `story ${s.story}`)
   // the last turn: swing the top layer to the left
   const top = await p.evaluate(() => { const e = window.__eighteen, g = e.cube.group, v = g.position.clone().set(6, 20, 27.7).applyMatrix4(g.matrixWorld).project(e.stage.cam); return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (-v.y * 0.5 + 0.5) * innerHeight } })
@@ -35,7 +43,7 @@ async function desktop() {
 async function phone() {
   const w = 'phone', p = await open(w, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await ready(p)
   ok(w, 'no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({ path: `${out}/p-hero.png` })
-  for (const [id, f] of [['turns', 0.4], ['coat', 0.3], ['inside', 0.12], ['inside', 0.43], ['magnets', 0.27], ['feel', 0.4], ['last', 0.5]]) { await at(p, id, f); await p.waitForTimeout(1700); await p.screenshot({ path: `${out}/p-${id}${f === 0.43 ? 'b' : ''}.png` }) }
+  for (const [id, f] of [['turns', 0.4], ['coat', 0.3], ['inside', 0.12], ['inside', 0.43], ['parts', 0.19], ['parts', 0.62], ['magnets', 0.27], ['feel', 0.27], ['feel', 0.8], ['last', 0.5]]) { await at(p, id, f); await p.waitForTimeout(1700); await p.screenshot({ path: `${out}/p-${id}${[0.43, 0.62, 0.8].includes(f) ? 'b' : ''}.png` }) }
   await idle(p); await p.tap('#lastB'); await p.waitForTimeout(1200); ok(w, 'button makes last turn', (await st(p)).unlocked); for (const id of ['speed', 'yours']) { await at(p, id, 0.4); await p.waitForTimeout(2600); await p.screenshot({ path: `${out}/p-${id}.png` }) }
 }
 async function calm() {

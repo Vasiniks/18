@@ -5,7 +5,10 @@ import { CubeState, parse, notate, inverse } from './moves.js'
 import { clearMat, NEUTRAL, SET, LENS } from './shaders.js'
 
 export const COLORS = { F: '#F3F3F0', B: '#F8E406', U: '#0060D4', D: '#12BE2C', R: '#D00C0A', L: '#FF6E05' }
-const tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3(), tmp4 = new THREE.Vector3(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion()
+const tmp2 = new THREE.Vector3(), tmp3 = new THREE.Vector3()
+const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (x * 6 - 15) + 10) }
+// the piece each close-up is about, by where it sits: corner, edge, centre. The core is nobody's piece.
+const FOCUS = { corner: [1, 1, 1], edge: [1, 0, 1], center: [0, 0, 1] }, KINDS = ['corner', 'edge', 'center', 'core']
 const V = (a) => new THREE.Vector3(...a)
 const AX = [V([1, 0, 0]), V([0, 1, 0]), V([0, 0, 1])]
 const faceOf = (v) => { const a = [0, 1, 2].reduce((b, i) => (Math.abs(v.getComponent(i)) > Math.abs(v.getComponent(b)) ? i : b), 0); return [['R', 'L'], ['U', 'D'], ['F', 'B']][a][v.getComponent(a) > 0 ? 0 : 1] }
@@ -56,10 +59,11 @@ export class Cube {
     this.u = shared // uClosed, uWipe, uBounce
     this.state = new CubeState()
     this.group = new THREE.Group()
-    this.view = { explode: 0, axial: 0, clear: 1, scatter: 0, slab: 0, feature: 0, part: 0, xray: 0, strip: 0 }
+    this.view = { explode: 0, axial: 0, clear: 1, scatter: 0, slab: 0, xray: 0, strip: 0, solo: 0, far: 0, show: [0, 0, 0, 0], open: [0, 0, 0, 0] }
+    this.coreMat = new THREE.Matrix4(); this.dials = [0, 1].map(() => ({ n: 3, to: 3, dir: 0, u: 0, a: 3, since: 9 }))
     this.hl = [0, 0, 0, 0]; this.hlTo = [0, 0, 0, 0]
     this.queue = []; this.anim = null; this.drag = null; this.clock = 0
-    this.on = { start() {}, snap() {}, done() {} }
+    this.on = { start() {}, snap() {}, done() {}, part() {}, dial() {} }
     this.pieces = this.state.pieces.map((p) => {
       const n = p.home.filter(Boolean).length, kind = n === 3 ? 'corner' : n === 2 ? 'edge' : 'center'
       const canon = V(kind === 'corner' ? [1, 1, 1] : kind === 'edge' ? [1, 1, 0] : [0, 0, 1])
@@ -94,7 +98,9 @@ export class Cube {
     const by = (k) => this.pieces.filter((p) => p.kind === k), ident = new THREE.Matrix4()
     this.ghosts = []
     this.slots = [] // { mesh, i, piece|null, local, z, group }
-    const slot = (mesh, i, piece, local = ident, extra = {}) => this.slots.push({ mesh, i, piece, local, ...extra })
+    // out: where the part goes when its piece comes apart, in the piece's own frame (mm). ord: when it leaves, 0 first. spin: how far it turns on its axis
+    const slot = (mesh, i, piece, local = ident, extra = {}) => this.slots.push({ mesh, i, piece, local, x: 0, away: false, ord: 0, ...extra })
+    const D3 = V([1, 1, 1]).normalize(), D2 = V([1, 1, 0]).normalize(), Zed = (z) => V([0, 0, z]), capOut = { corner: D3.clone().multiplyScalar(17), edge: D2.clone().multiplyScalar(17), center: Zed(58) }
     const cap = (geo, kind) => {
       const m = this.#solid({ color: '#fff', roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.3 })
       m.userData.key = kind
@@ -128,7 +134,7 @@ export class Cube {
         if (kind === 'center') { const f = faceOf(p.home); new THREE.Color(COLORS[f]).toArray(at[0], i * 3); at[1][i * 3] = f === 'F' ? 1 : 0 } else for (let k = 0; k < (kind === 'corner' ? 3 : 2); k++) new THREE.Color(COLORS[faceOf(AX[k].clone().applyMatrix4(p.rc))]).toArray(at[k], i * 3)
       })
       ;['aA', 'aB', 'aC'].forEach((n, k) => geo2.setAttribute(n, new THREE.InstancedBufferAttribute(at[k], 3)))
-      const mesh = this.#inst(geo2, m, list.length); list.forEach((p, i) => slot(mesh, i, p, ident, { z: kind === 'center' ? 17 : 0 })); (this.caps ??= []).push(mesh)
+      const mesh = this.#inst(geo2, m, list.length); list.forEach((p, i) => slot(mesh, i, p, ident, { z: kind === 'center' ? 17 : 0, out: capOut[kind], snd: 'cap', spin: kind === 'center' ? 0.7 : 0 })); (this.caps ??= []).push(mesh)
       this.ghosts.push([geo2, kind, list])
     }
     cap(g.corner_cap, 'corner'); cap(g.edge_cap, 'edge'); cap(g.center_cap, 'center')
@@ -136,25 +142,29 @@ export class Cube {
     this.clearMat = new THREE.ShaderMaterial({ ...clearMat, glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uXray: this.u.uXray, tStudio: { value: null }, uClosed: this.u.uClosed, uAmt: { value: 1 }, uViewInv: { value: new THREE.Matrix3() } } })
     const variant = (defines) => { const m = this.clearMat.clone(); m.uniforms = this.clearMat.uniforms; m.defines = defines; return m }
     const scaled = variant({ SCALES: 1 })
-    for (const [geo, kind, list] of this.ghosts) { const m = this.#inst(geo, variant({ CAP: { center: 1, edge: 2, corner: 3 }[kind] }), list.length, 1); list.forEach((p, i) => slot(m, i, p, ident, { z: kind === 'center' ? 17 : 0 })); (this.xcaps ??= []).push(m) }
-    for (const k of ['corner', 'edge', 'center']) { const l = by(k), m = this.#inst(g[k + '_clear'], k === 'center' ? this.clearMat : scaled, l.length, 1); l.forEach((p, i) => slot(m, i, p)) }
+    for (const [geo, kind, list] of this.ghosts) { const m = this.#inst(geo, variant({ CAP: { center: 1, edge: 2, corner: 3 }[kind] }), list.length, 1); list.forEach((p, i) => slot(m, i, p, ident, { z: kind === 'center' ? 17 : 0, out: capOut[kind] })); (this.xcaps ??= []).push(m) }
+    for (const k of ['corner', 'edge', 'center']) { const l = by(k), m = this.#inst(g[k + '_clear'], k === 'center' ? this.clearMat : scaled, l.length, 1); l.forEach((p, i) => slot(m, i, p, ident, { snd: 'shell', ord: 0.15, out: k === 'center' ? Zed(-7) : Zed(0) })) }
     slot(this.#inst(g.core_clear, this.clearMat, 1, 1), 0, null)
 
     const C = by('center')
-    for (const [n, o, z] of [['center_mint', { color: '#74CFA9', roughness: 0.32, clearcoat: 0.4 }, 13.5], ['center_copper', { color: '#C4814F', roughness: 0.42, clearcoat: 0.25 }, 7.5], ['screw', { color: '#B9BDC2', roughness: 0.22, metalness: 1 }, 3]]) {
-      const m = this.#inst(g[n], this.#solid(o, false), 6); C.forEach((p, i) => slot(m, i, p, ident, { z }))
+    const copper = { color: '#C4814F', roughness: 0.42, clearcoat: 0.25 }
+    for (const [n, o, z, dz, ord, extra] of [
+      ['center_mint', { color: '#74CFA9', roughness: 0.32, clearcoat: 0.4 }, 14, 46, 0.12, { snd: 'mint', spin: 1.6 }], ['screw', { color: '#B9BDC2', roughness: 0.22, metalness: 1 }, 3, 34, 0.24, { snd: 'screw', spin: 19 }],
+      ['dial_a', copper, 10, 26, 0.42, { snd: 'dial', dial: 0 }], ['dial_b', copper, 4.5, 9, 0.7, { snd: 'dial', dial: 1, n: 1 }]]) {
+      const m = this.#inst(g[n], this.#solid(o, false), 6); C.forEach((p, i) => slot(m, i, p, ident, { z, out: Zed(dz), ord, ...extra }))
     }
     const steel = () => this.#solid({ color: '#D3D7DB', roughness: 0.17, metalness: 1, emissive: '#fff', emissiveIntensity: 0 }, false)
     this.magMats = [steel(), steel(), steel(), steel()]; this.magMats[3].color.set('#8B9096')
-    const rings = this.#inst(g.center_steel, this.magMats[3], 6); C.forEach((p, i) => slot(rings, i, p, ident, { z: 11, group: 3 }))
-    const caps = { corner: [], edge: [] }, feet = [], up = (p, l) => ({ p, l })
-    for (const p of by('corner')) { for (let i = 0; i < 3; i++) { const a = [22.6, 22.6, 22.6], d = [0, 0, 0]; a[i] = 9.47; d[i] = -1; caps.corner.push(up(p, along(V(a), V(d)))) } const u = V([1, 1, 1]).normalize(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.negate()))) }
-    for (const p of by('edge')) { for (const s of [1, -1]) caps.edge.push(up(p, along(V([22.6, 22.6, 9.03 * s]), V([0, 0, s])))); const u = V([1, 1, 0]).normalize(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.negate()))) }
-    for (const [k, col] of [['corner', '#1558D6'], ['edge', '#2BA52A']]) { const m = this.#inst(g.capsule, this.#solid({ color: col, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }, false), 24); caps[k].forEach((c, i) => slot(m, i, c.p, c.l, { group: 0 })) }
-    const all = [...caps.corner, ...caps.edge], mA = this.#inst(g.magnet, this.magMats[0], 48); all.forEach((c, i) => slot(mA, i, c.p, c.l, { group: 0 }))
-    const mF = this.#inst(g.magnet, this.magMats[2], 20); feet.forEach((c, i) => slot(mF, i, c.p, c.l, { group: 2 }))
-    const mC = this.#inst(g.magnet, this.magMats[1], 20); let n = 0
-    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 1) { const u = V([x, y, z]).normalize(); slot(mC, n++, null, along(u.clone().multiplyScalar(8.75), u), { group: 1 }) }
+    for (const [n, z, dz, k] of [['ring_a', 8.2, 19.5, 0], ['ring_b', 6.6, 14.5, 1]]) { const m = this.#inst(g[n], this.magMats[3], 6); C.forEach((p, i) => slot(m, i, p, ident, { z, group: 3, out: Zed(dz), ord: 0.55 + k * 0.08, snd: 'ring', n: k, lift: k ? -1 : 1 })) }
+    const caps = { corner: [], edge: [] }, feet = [], up = (p, l, d, n) => ({ p, l, d: V(d), n })
+    for (const p of by('corner')) { for (let i = 0; i < 3; i++) { const a = [22.6, 22.6, 22.6], d = [0, 0, 0]; a[i] = 9.47; d[i] = -1; caps.corner.push(up(p, along(V(a), V(d)), d, i)) } const u = D3.clone(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.clone().negate()), u.clone().negate().toArray(), 3)) }
+    for (const p of by('edge')) { for (const s of [1, -1]) caps.edge.push(up(p, along(V([22.6, 22.6, 9.03 * s]), V([0, 0, s])), [0, 0, s], s > 0 ? 0 : 1)); const u = D2.clone(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.clone().negate()), u.clone().negate().toArray(), 2)) }
+    for (const [k, col] of [['corner', '#1558D6'], ['edge', '#2BA52A']]) { const m = this.#inst(g.capsule, this.#solid({ color: col, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }, false), 24); caps[k].forEach((c, i) => slot(m, i, c.p, c.l, { group: 0, out: c.d.clone().multiplyScalar(8), ord: 0.35 + c.n * 0.07, spin: 1.5, snd: 'capsule', n: c.n })) }
+    const all = [...caps.corner, ...caps.edge], mA = this.#inst(g.magnet, this.magMats[0], 48); all.forEach((c, i) => slot(mA, i, c.p, c.l, { group: 0, out: c.d.clone().multiplyScalar(14.5), ord: 0.5 + c.n * 0.09, spin: 4, snd: 'magnet', n: c.n }))
+    const mF = this.#inst(g.magnet, this.magMats[2], 20); feet.forEach((c, i) => slot(mF, i, c.p, c.l, { group: 2, out: c.d.clone().multiplyScalar(8), ord: 0.85, spin: 4, snd: 'magnet', n: c.n }))
+    const mC = this.#inst(g.magnet, this.magMats[1], 20); let n = 0; const balls = []
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (Math.abs(x) + Math.abs(y) + Math.abs(z) > 1) { const u = V([x, y, z]).normalize(); balls.push(u) }
+    balls.sort((a, b) => b.y - a.y || Math.atan2(a.z, a.x) - Math.atan2(b.z, b.x)).forEach((u) => { slot(mC, n, null, along(u.clone().multiplyScalar(8.75), u), { group: 1, out: u.clone().multiplyScalar(11), ord: n / 20, spin: 5, snd: 'ball', n }); n++ })
   }
 
   // ---- turning ----
@@ -225,8 +235,30 @@ export class Cube {
     return m
   }
 
+  // each dial steps one notch at a time: the tooth climbs slowly, then falls into the next valley
+  setDials(x, y) { this.dials[0].to = x; this.dials[1].to = y }
+  #turnDials(dt) {
+    this.dials.forEach((d, i) => {
+      d.since += dt; let left = dt
+      while (left > 0) {
+        if (!d.dir) { if (d.n === d.to) break; d.dir = Math.sign(d.to - d.n); d.u = 0; d.hit = false }
+        const step = this.calm ? 0.02 : 0.13 / (1 + Math.max(0, Math.abs(d.to - d.n) - 1) * 0.35), use = Math.min(left, (1 - d.u) * step); d.u += use / step; left -= use
+        if (!d.hit && d.u > 0.66) { d.hit = true; d.since = 0; this.on.dial(i, d.n + d.dir) }
+        if (d.u > 0.999) { d.n += d.dir; d.dir = 0; d.u = 0 } else if (use <= 0) break
+      }
+      const u = d.u, f = u < 0.62 ? 0.22 * (u / 0.62) ** 2 : 0.22 + 0.78 * Math.min(1, (u - 0.62) / 0.2) ** 2
+      d.a = d.n + d.dir * f + (this.calm ? 0 : Math.exp(-d.since * 26) * Math.sin(d.since * 95) * 0.09)
+    })
+  }
+
+  // follow one part of a close-up, for its label
+  find(kind, snd, choose) {
+    const all = this.slots.filter((s) => s.snd === snd && s.piece?.mine && s.piece.kind === kind); all.forEach((s) => (s.tag ??= new THREE.Matrix4().multiplyMatrices(s.piece.mat, s.local))); const s = all.length > 1 && choose ? choose(all) : all[0]; if (!s) return null
+    const b = s.mesh.geometry; if (!b.boundingBox) b.computeBoundingBox(); return { s, c: b.boundingBox.getCenter(new THREE.Vector3()) }
+  }
   update(dt, time, near) {
-    this.clock += dt; this.#step(dt)
+    this.clock += dt; if (this.view.solo > 0.3 && this.busy) this.settle() // a turn still running would swap the piece on show
+    this.#step(dt); this.#turnDials(dt)
     const v = this.view, live = this.drag ? { axis: this.drag.axis, layer: this.drag.layer, angle: this.drag.shown } : this.anim
     const rot = new THREE.Matrix4(), turn = new THREE.Matrix4(), tmp = new THREE.Matrix4(), t = new THREE.Vector3()
     if (live) turn.makeRotationAxis(AX[live.axis], live.angle || 0)
@@ -241,24 +273,34 @@ export class Cube {
       // break apart in a wave, top layer first, each piece rolling as it leaves
       const lag = (1 - o.dir.y) * 0.14 + (o.kind === 'corner' ? 0 : o.kind === 'edge' ? 0.1 : 0.2), x = Math.min(1, Math.max(0, v.explode * 1.5 - lag)), ep = x * x * (3 - 2 * x)
       t.copy(o.dir).multiplyScalar(k * ep + v.scatter * (22 + 8 * Math.sin(o.seed))).add(o.push); t.y += o.p.pos[1] * 19 * v.slab
-      const star = v.feature > 0.001 && o.p.pos[0] === 1 && o.p.pos[1] === 1 && o.p.pos[2] === 1; if (star) t.addScaledVector(o.dir, 20 * v.feature)
-      if (v.part && o.p.pos[2] === 1 && o.kind !== 'center') { t.x += o.p.pos[0] * 17 * v.part; t.y += o.p.pos[1] * 17 * v.part }
-      t.y += Math.sin(time * 0.9 + o.seed) * 0.5 * v.explode
+      t.y += Math.sin(time * 0.9 + o.seed) * 0.5 * v.explode * (1 - v.solo)
       o.mat.makeTranslation(t.x, t.y, t.z)
       const roll = Math.sin(ep * Math.PI) * 0.5
-      if (roll > 0.001 || star) { const c = tmp2.copy(o.dir).multiplyScalar(18.5); o.mat.multiply(tmp.makeTranslation(c.x, c.y, c.z)); if (roll > 0.001) o.mat.multiply(tmp.makeRotationAxis(tmp3.copy(o.dir).normalize(), roll)); if (star) { // swing the clear side round to face the camera
-          q1.setFromUnitVectors(tmp3.set(-1, -1, -1).normalize(), tmp4.set(-0.8, -0.5, 0.34).normalize().applyQuaternion(q2.copy(this.group.quaternion).invert())); o.mat.multiply(tmp.makeRotationFromQuaternion(q2.identity().slerp(q1, Math.min(1, v.feature)))) } o.mat.multiply(tmp.makeTranslation(-c.x, -c.y, -c.z)) }
+      const fi = KINDS.indexOf(o.kind), mine = o.p.pos.every((a, i) => a === FOCUS[o.kind][i]), gone = v.solo * (mine ? 1 - v.show[fi] : 1); o.mine = mine; o.gone = gone
+      // everyone else clears the stage: outward, and away
+      if (gone > 0.0005) o.mat.premultiply(tmp.makeTranslation(o.dir.x * 34 * gone, o.dir.y * 34 * gone, o.dir.z * 34 * gone))
+      const c = tmp2.copy(o.dir).multiplyScalar(18.5)
+      if (roll > 0.001 || gone > 0.0005) { o.mat.multiply(tmp.makeTranslation(c.x, c.y, c.z)); if (roll > 0.001) o.mat.multiply(tmp.makeRotationAxis(tmp3.copy(o.dir).normalize(), roll)); if (gone > 0.0005) { const k = Math.max(1e-6, 1 - gone); o.mat.multiply(tmp.makeRotationAxis(tmp3.copy(o.dir).normalize(), gone * 2.4)).multiply(tmp.makeScale(k, k, k)) } o.mat.multiply(tmp.makeTranslation(-c.x, -c.y, -c.z)) }
       o.mat.multiply(rot); if (v.scatter) o.mat.multiply(tmp.makeRotationAxis(o.home.clone().normalize(), v.scatter * 2.2 * Math.sin(o.seed * 3)))
       o.mat.multiply(o.rc)
     }
     this.hl.forEach((h, i) => { this.hl[i] += (this.hlTo[i] - h) * Math.min(1, dt * 6); this.magMats[i].emissiveIntensity = Math.max(0, this.hl[i]) * 0.22 })
-    const touched = new Set()
+    const touched = new Set(), core = v.solo * (1 - v.show[3]); this.coreMat.makeScale(Math.max(1e-6, 1 - core), Math.max(1e-6, 1 - core), Math.max(1e-6, 1 - core))
     for (const s of this.slots) {
-      tmp.copy(s.piece ? s.piece.mat : (s.id ??= new THREE.Matrix4()))
+      tmp.copy(s.piece ? s.piece.mat : this.coreMat)
       if (s.z && v.axial) tmp.multiply(rot.makeTranslation(0, 0, s.z * v.axial))
+      // this piece's own explosion, part by part
+      const op = s.out && (s.piece ? s.piece.mine : true) ? v.open[s.piece ? KINDS.indexOf(s.piece.kind) : 3] : 0
+      if (v.far && s.piece?.mine && s.piece.kind === 'center' && (s.snd === 'cap' || s.snd === 'mint')) tmp.multiply(rot.makeTranslation(0, 0, 70 * v.far)) // out of the way of the dials
+      s.x = op > 0 ? ease(op * 1.75 - s.ord * 0.75) : 0
+      if (s.x > 0) tmp.multiply(rot.makeTranslation(s.out.x * s.x, s.out.y * s.x, s.out.z * s.x))
+      if (s.snd) { const away = s.away ? s.x > 0.02 : s.x > 0.05; if (away !== s.away) { s.away = away; this.on.part(s, away) } }
+      if (s.lift && op > 0) tmp.multiply(rot.makeTranslation(0, 0, s.lift * (this.dials[1].a - 3) * 0.42 * s.x)) // stiffer setting, wider float
       tmp.multiply(s.local)
+      if (s.dial !== undefined) tmp.multiply(rot.makeRotationZ((this.dials[s.dial].a * Math.PI) / 4))
+      if (s.spin && s.x > 0 && s.x < 1) tmp.multiply(rot.makeRotationZ(-s.spin * (1 - s.x)))
       if (s.group !== undefined) { const k = 1 + 0.42 * this.hl[s.group]; if (Math.abs(k - 1) > 0.001 && s.group !== 3) tmp.multiply(rot.makeScale(k, k, k)) }
-      s.mesh.setMatrixAt(s.i, tmp); touched.add(s.mesh)
+      if (s.tag) s.tag.copy(tmp); s.mesh.setMatrixAt(s.i, tmp); touched.add(s.mesh)
     }
     const ghosted = v.xray > -59, bare = v.strip > 0.002
     this.xcaps.forEach((m) => (m.visible = ghosted)); this.caps.forEach((m) => { m.castShadow = !bare && !ghosted; m.visible = v.strip < 0.998 })

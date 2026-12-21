@@ -7,7 +7,7 @@ const phone = w < 600, log = []
 await Promise.all([0, 1, 2, 3, 4].map(async (lane) => {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: +dpr, isMobile: phone, hasTouch: phone, reducedMotion: process.env.CALM ? 'reduce' : 'no-preference' }), p = await ctx.newPage()
   p.on('console', (m) => ['error', 'warning'].includes(m.type()) && log.push(m.text().slice(0, 300))); p.on('pageerror', (e) => log.push('PAGEERROR ' + e.message))
-  await p.goto(process.env.URL || 'http://127.0.0.1:5178/'); await p.waitForFunction(() => window.__eighteen, null, { timeout: 20000 }); await p.waitForTimeout(1500)
+  await p.goto(process.env.URL || 'http://127.0.0.1:5178/'); await p.waitForFunction(() => window.__eighteen, null, { timeout: 20000 }); await p.waitForTimeout(2600)
   for (const [id, f, clip] of jobs.filter((_, i) => i % 5 === lane)) {
     await p.evaluate(([id, f]) => { const e = window.__eighteen; if (['speed', 'yours'].includes(id) && !e.state().unlocked) document.querySelector('[data-skip]').click(); const s = e.secs().find((x) => x.k === id), y = s.top + s.h * f; e.lenis() ? e.lenis().scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y) }, [id, +f])
     await p.waitForTimeout(id === 'speed' ? 3600 : 1500)

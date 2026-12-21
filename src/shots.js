@@ -1,6 +1,6 @@
 // The camera, as a shot list. Each page is a row of keys: [progress, changes from the resting shot].
 // The camera flows through every key without stopping. f* is the focus point in millimetres.
-const REST = { yaw: -0.66, pitch: 0.46, roll: 0, z: 1.12, fx: 0, fy: 0, fz: 0, ox: 0, oy: 0, dof: 0, ex: 0, ax: 0, slab: 0, feat: 0, part: 0, xr: 0, strip: 0, coat: 1, glow: 0 }
+const REST = { yaw: -0.66, pitch: 0.46, roll: 0, z: 1.12, fx: 0, fy: 0, fz: 0, ox: 0, oy: 0, dof: 0, ex: 0, ax: 0, slab: 0, xr: 0, solo: 0, far: 0, c1: 0, c2: 0, c3: 0, c4: 0, o1: 0, o2: 0, o3: 0, o4: 0, strip: 0, coat: 1, glow: 0 }
 export const SHOTS = {
   hero: [[0, { yaw: -0.72 }], [0.45, { z: 1.55, yaw: -0.3, pitch: 0.34, roll: -0.05, ox: 0.03 }], [1, { z: 2.5, yaw: 0.16, pitch: 0.2, roll: 0.05, fz: 27, ox: 0.05, dof: 0.25 }]],
   turns: [[0, { z: 0.72, oy: 0.09, yaw: -1.05, pitch: 0.3 }], [0.5, { z: 0.78, oy: 0.09, yaw: -0.42, pitch: 0.52 }], [1, { z: 0.72, oy: 0.09, yaw: 0.42, pitch: 0.36 }]],
@@ -14,12 +14,27 @@ export const SHOTS = {
   ],
   inside: [
     [0, { z: 1.2, yaw: -0.95, ox: 0.05 }],
-    [0.09, { z: 1.62, yaw: -0.5, pitch: 0.26, xr: 1, ox: 0.08 }], [0.18, { z: 2.3, yaw: 0.3, pitch: 0.1, roll: 0.06, xr: 1, ox: 0.08 }],
-    [0.26, { z: 1.12, yaw: 0.42, pitch: 0.16, roll: -0.08, slab: 1, ox: 0.05 }],
-    [0.36, { z: 1.6, yaw: -0.3, pitch: 0.5, ex: 1, ax: 0.55, ox: 0.02 }], [0.49, { z: 1.78, yaw: -0.86, pitch: 0.24, ex: 1, ax: 1 }],
-    [0.6, { z: 3.9, fz: 46, yaw: -1.35, pitch: 0.12, roll: 0.05, ex: 1, ax: 1, part: 1, dof: 0.55, ox: 0.13 }], [0.69, { z: 3.7, fz: 40, yaw: -0.72, pitch: 0.4, roll: -0.05, ex: 1, ax: 1, part: 1, dof: 0.55, ox: 0.13 }],
-    [0.78, { z: 4.6, fx: 47, fy: 47, fz: 47, yaw: -0.2, pitch: 0.36, roll: -0.1, ex: 1, ax: 0.3, feat: 1, dof: 0.65, ox: 0.13 }], [0.86, { z: 5.2, fx: 46, fy: 46, fz: 46, yaw: -0.95, pitch: 0.14, roll: 0.08, ex: 1, ax: 0.2, feat: 1, dof: 0.65, ox: 0.13 }],
-    [0.97, { z: 1.12, yaw: -0.5 }], [1, { z: 1.12, yaw: -0.4 }],
+    [0.15, { z: 1.62, yaw: -0.5, pitch: 0.26, xr: 1, ox: 0.08 }], [0.32, { z: 2.3, yaw: 0.3, pitch: 0.1, roll: 0.06, xr: 1, ox: 0.08 }],
+    [0.48, { z: 1.12, yaw: 0.42, pitch: 0.16, roll: -0.08, slab: 1, ox: 0.05 }],
+    [0.68, { z: 1.6, yaw: -0.3, pitch: 0.5, ex: 1, ax: 0.55, ox: 0.02 }], [1, { z: 1.78, yaw: -0.86, pitch: 0.24, ex: 1, ax: 1 }],
+  ],
+  // one piece at a time: everyone else clears the stage, it comes apart on the spot, and snaps shut
+  parts: [
+    [0, { z: 1.7, yaw: -0.6, pitch: 0.3, ex: 1 }],
+    [0.07, { z: 6.2, fx: 31, fy: 31, fz: 31, yaw: 0.1, pitch: 0.42, roll: 0.1, ex: 1, solo: 1, c1: 1, ox: 0.08, dof: 0.3 }],
+    [0.155, { z: 3.5, fx: 32, fy: 32, fz: 32, yaw: 0.8, pitch: 0.2, roll: -0.04, ex: 1, solo: 1, c1: 1, o1: 1, ox: 0.08, dof: 0.12 }],
+    [0.225, { z: 3.7, fx: 32, fy: 32, fz: 32, yaw: 1.3, pitch: -0.08, ex: 1, solo: 1, c1: 1, o1: 1, ox: 0.08, dof: 0.12 }],
+    [0.27, { z: 5.2, fx: 31, fy: 31, fz: 31, yaw: 1.05, pitch: 0.2, ex: 1, solo: 1, c1: 1, ox: 0.08, dof: 0.2 }],
+    [0.325, { z: 6.2, fx: 30, fz: 30, yaw: 0.2, pitch: 0.5, roll: -0.12, ex: 1, solo: 1, c2: 1, ox: 0.08, dof: 0.3 }],
+    [0.4, { z: 3.6, fx: 30, fz: 30, yaw: 0.86, pitch: 0.24, roll: 0.05, ex: 1, solo: 1, c2: 1, o2: 1, ox: 0.08, dof: 0.12 }],
+    [0.465, { z: 3.8, fx: 30, fz: 30, yaw: 1.35, pitch: -0.12, ex: 1, solo: 1, c2: 1, o2: 1, ox: 0.08, dof: 0.12 }],
+    [0.51, { z: 5.2, fx: 30, fz: 30, yaw: 1.1, pitch: 0.2, ex: 1, solo: 1, c2: 1, ox: 0.08, dof: 0.2 }],
+    [0.565, { z: 6.4, fz: 32, yaw: 0.35, pitch: 0.4, roll: 0.12, ex: 1, solo: 1, c3: 1, ox: 0.08, dof: 0.3 }],
+    [0.66, { z: 2.9, fz: 58, yaw: 1.12, pitch: 0.26, roll: -0.05, ex: 1, solo: 1, c3: 1, o3: 1, ox: 0.07, dof: 0.1 }],
+    [0.735, { z: 3.3, fz: 56, yaw: 0.82, pitch: 0.5, ex: 1, solo: 1, c3: 1, o3: 1, ox: 0.07, dof: 0.1 }],
+    [0.785, { z: 5, fz: 34, yaw: 0.6, pitch: 0.3, ex: 1, solo: 1, c3: 1, ox: 0.08, dof: 0.2 }],
+    [0.845, { z: 6, yaw: -0.3, pitch: 0.5, roll: 0.08, ex: 1, solo: 1, c4: 1, ox: 0.08, dof: 0.25 }],
+    [0.93, { z: 4.3, yaw: 0.7, pitch: 0.22, ex: 1, solo: 1, c4: 1, o4: 1, ox: 0.08, dof: 0.1 }], [1, { z: 4.6, yaw: 1.5, pitch: 0.05, ex: 1, solo: 1, c4: 1, o4: 1, ox: 0.08, dof: 0.1 }],
   ],
   magnets: [
     [0, { z: 1.12, yaw: -0.4, ox: 0.08 }], [0.15, { z: 1.4, yaw: -0.9, pitch: 0.24, strip: 1, ex: 0.55, ox: 0.12 }], [0.32, { z: 1.8, yaw: 0.2, pitch: 0.42, roll: 0.05, strip: 1, ex: 0.55, ox: 0.12 }],
@@ -27,12 +42,18 @@ export const SHOTS = {
     [0.75, { z: 3.6, fz: 34, yaw: -1.25, pitch: 0.16, roll: 0.08, strip: 1, ex: 0.6, ax: 0.75, dof: 0.55, ox: 0.12 }], [0.86, { z: 2.4, fz: 18, yaw: -0.7, pitch: 0.42, strip: 1, ex: 0.6, ax: 0.6, dof: 0.25, ox: 0.1 }],
     [1, { z: 1.12, yaw: -0.95, ox: 0.05 }],
   ],
-  feel: [[0, { z: 1.0, ox: -0.02, oy: 0.02, yaw: -1.0, pitch: 0.34 }], [0.5, { z: 1.16, ox: -0.03, oy: 0.02, yaw: -0.6, pitch: 0.5 }], [1, { z: 1.04, ox: -0.02, oy: 0.02, yaw: -0.24, pitch: 0.38 }]],
+  feel: [
+    [0, { z: 1.0, ox: -0.02, oy: 0.02, yaw: -0.7, pitch: 0.34 }],
+    [0.14, { z: 5.4, fz: 45, yaw: 1.05, pitch: 0.34, roll: -0.05, ex: 1, solo: 1, c3: 1, o3: 1, far: 1, ox: -0.03, oy: 0.1, dof: 0.25 }],
+    [0.36, { z: 5.6, fz: 48, yaw: 0.78, pitch: 0.26, roll: 0.03, ex: 1, solo: 1, c3: 1, o3: 1, far: 1, ox: -0.06, oy: 0.1, dof: 0.25 }],
+    [0.58, { z: 5, fz: 48, yaw: 1.12, pitch: 0.4, roll: -0.04, ex: 1, solo: 1, c3: 1, o3: 1, far: 1, ox: -0.08, oy: 0.1, dof: 0.25 }],
+    [0.74, { z: 1.08, ox: -0.03, oy: 0.02, yaw: -0.8, pitch: 0.46 }], [1, { z: 1.04, ox: -0.02, oy: 0.02, yaw: -0.3, pitch: 0.38 }],
+  ],
   last: [[0, { z: 1.0, ox: 0.06, yaw: 0.3, pitch: 0.62 }], [0.5, { z: 1.62, ox: 0.07, yaw: -0.5, pitch: 0.4 }], [1, { z: 1.7, ox: 0.07, yaw: -0.62, pitch: 0.38 }]],
   speed: [[0, { z: 0.94, ox: 0.05, oy: -0.1, pitch: 0.3 }], [0.5, { z: 1.12, ox: 0.05, oy: -0.1, pitch: 0.55, roll: 0.06 }], [1, { z: 1.02, ox: 0.05, oy: -0.1, yaw: -0.3, pitch: 0.34, roll: -0.04 }]],
   yours: [[0, { z: 1.24, ox: 0.03 }], [1, { z: 1.24, ox: 0.03 }]],
 }
-const PHONE = { hero: { z: 1.0 }, turns: { oy: 0.2, k: 1.12 }, feel: { oy: 0.25, k: 0.66 }, speed: { oy: 0.02, k: 0.95 }, yours: { oy: 0.17, k: 0.82 }, last: { oy: 0.1, k: 0.86 }, coat: { oy: 0.12, k: 0.86 }, inside: { oy: 0.13, k: 0.86 }, magnets: { oy: 0.17, k: 0.78 } }
+const PHONE = { hero: { z: 1.0 }, turns: { oy: 0.2, k: 1.12 }, feel: { oy: 0.25, k: 0.66 }, speed: { oy: 0.02, k: 0.95 }, yours: { oy: 0.17, k: 0.82 }, last: { oy: 0.1, k: 0.86 }, coat: { oy: 0.12, k: 0.86 }, inside: { oy: 0.13, k: 0.86 }, magnets: { oy: 0.17, k: 0.78 }, parts: { oy: 0.15, k: 0.8 } }
 const NAMES = Object.keys(REST), CAM = new Set(['yaw', 'pitch', 'roll', 'z', 'fx', 'fy', 'fz', 'ox', 'oy', 'dof']), smooth = (x) => x * x * x * (x * (x * 6 - 15) + 10)
 const val = (key, n) => { const v = key[1][n] ?? REST[n]; return n === 'z' ? Math.log(v) : v }
 // monotone cubic: the camera never stops at a key and never overshoots one

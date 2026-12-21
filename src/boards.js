@@ -6,6 +6,7 @@ export const BOARDS = {
   turns:   { bg: '#F1F2EF', tone: '#E6E8E4', acc: '#C5201B', text: '#1b1615', rows: ['', '', ''], accent: [] },
   coat:    { bg: '#2B1470', tone: '#35198A', acc: '#B79BFF', text: '#fff', rows: ['WET GLOSS', 'WET GLOSS', 'WET GLOSS'], accent: [] },
   inside:  { bg: '#0B58CF', tone: '#0A4FBC', acc: '#FFFFFF', text: '#fff', rows: ['LOOK RIGHT', 'THROUGH IT', 'LOOK RIGHT'], accent: [0, 1] },
+  parts:   { bg: '#17120F', tone: '#251D18', acc: '#C4814F', text: '#fff', rows: ['8 CORNERS', '12 EDGES', '6 CENTRES'], accent: [] },
   magnets: { bg: '#0B7F33', tone: '#0A9A3C', acc: '#FFFFFF', text: '#fff', rows: ['', '', ''], accent: [], field: 1 },
   feel:    { bg: '#F4730F', tone: '#E96606', acc: '#2A1002', text: '#2A1002', rows: ['TIGHT', 'LOOSE', 'BOUNCY'], accent: [] },
   last:    { bg: '#F1F2EF', tone: '#E3E5E1', acc: '#C5201B', text: '#1b1615', rows: ['ONE', 'TURN', 'LEFT'], accent: [0, 1] },

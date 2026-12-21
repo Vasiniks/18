@@ -38,8 +38,8 @@ kbd { font: 600 .8em 'Rubik Variable', sans-serif; border: 1.5px solid; border-r
 .glyphs button > span { display: inline-block; will-change: transform } .glyphs button:hover { font-stretch: 112%; color: var(--c) } .glyphs button.hit { background: var(--c); color: var(--on); font-stretch: 122%; transition-duration: .06s } .glyphs button:focus-visible { outline: 3px solid currentColor; outline-offset: -4px }
 .glyphs button:nth-child(6n+4) { grid-column: 5 } .glyphs sup { font-size: .55em; vertical-align: .55em; line-height: 0 }
 
-#coat .copy, #magnets .copy, #beats > div { background: var(--bg); border-radius: 24px; padding: 1.5rem 1.6rem 1.6rem; width: min(27rem, 34vw) } #coat .copy, #magnets .copy { left: calc(var(--pad) - 4px); bottom: calc(var(--pad) - 4px) }
-#beats > div { position: absolute; left: -4px; bottom: -4px; visibility: hidden; opacity: 0 } #beats > div.on { visibility: visible }
+#coat .copy, #magnets .copy, .beats > div { background: var(--bg); border-radius: 24px; padding: 1.5rem 1.6rem 1.6rem; width: min(27rem, 34vw) } #coat .copy, #magnets .copy { left: calc(var(--pad) - 4px); bottom: calc(var(--pad) - 4px) }
+.beats > div { position: absolute; left: -4px; bottom: -4px; visibility: hidden; opacity: 0 } .beats > div.on { visibility: visible }
 .tags { list-style: none; padding: 0 } .tags li { position: absolute; left: 0; top: 0; width: max-content; opacity: 0; line-height: 1.2; will-change: transform } .tags li { background: var(--bg); border-radius: 13px; padding: .5rem .8rem } .tags b { display: block; font-weight: 800; font-size: 1.12rem } .tags span { font-size: .92rem }
 .big { font-size: 2.6em; font-weight: 900; line-height: .8; display: block; font-variant-numeric: tabular-nums; letter-spacing: -.02em }
 .mags { list-style: none; padding: 0; display: grid; gap: .55rem } .mags li { display: grid; grid-template-columns: 3.1rem 1fr; align-items: baseline; opacity: .62; transition: opacity .4s, transform .6s var(--out) } .mags b { font: 900 1.6rem/1 'Anybody Variable', sans-serif; font-variant-numeric: tabular-nums } .mags li.on { opacity: 1; transform: translateX(.6rem) }
@@ -59,7 +59,7 @@ footer { position: absolute; right: var(--pad); bottom: var(--pad); width: min(1
   .keys { display: none } .glyphs { inset: auto var(--pad) 15.5rem; height: 9.6rem; grid-template-columns: repeat(6, 1fr) } .glyphs button { font-size: 1.75rem } .glyphs button:nth-child(6n+4) { grid-column: auto }
   .padwrap { right: 50%; translate: 50% 0; top: auto; bottom: 14.5rem; width: min(58vw, 30svh) } .tags span { display: none } .tags b { font-size: .92rem }
   .clock { top: calc(var(--pad) + 3.6rem); font-size: 42vw } footer { position: static; width: auto; text-align: left; margin: 0 } #yours .panel { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--pad); gap: 1rem } #yours .copy { position: static }
-  #coat .copy, #magnets .copy, #beats > div { width: auto; right: 0; padding: 1.1rem 1.2rem 1.2rem } #coat .copy, #magnets .copy { right: calc(var(--pad) - 4px) } #beats { bottom: var(--pad) } .mags { gap: .3rem; font-size: .92rem } .mags b { font-size: 1.25rem } .big { font-size: 2em }
+  #coat .copy, #magnets .copy, .beats > div { width: auto; right: 0; padding: 1.1rem 1.2rem 1.2rem } #coat .copy, #magnets .copy { right: calc(var(--pad) - 4px) } .beats { bottom: var(--pad) } .mags { gap: .3rem; font-size: .92rem } .mags b { font-size: 1.25rem } .big { font-size: 2em }
 }
 @media (max-height: 560px) and (orientation: landscape) { :root { font-size: 14px } .copy { width: 34vw } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important } }
@@ -67,3 +67,4 @@ footer { position: absolute; right: var(--pad); bottom: var(--pad); width: min(1
 .flat canvas, .flat #grab, .flat .count, .flat .glyphs, .flat .padwrap, .flat .clock, .flat .btn, .flat #sound, .flat .timer, .flat .load { display: none } .flat .panel { position: static; visibility: visible; height: auto; padding: 5rem var(--pad) 1rem } .flat .copy, .flat .tags li, .flat footer { position: static; opacity: 1; width: auto; max-width: 36rem; text-align: left; margin-bottom: .6rem }
 
 .flat section { height: auto !important }
+.num { display: inline-block; font-style: normal; min-width: .7em; text-align: center; font-variant-numeric: tabular-nums }

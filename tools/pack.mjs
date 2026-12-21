@@ -7,7 +7,7 @@ import { meshopt } from '@gltf-transform/functions'
 import { MeshoptSimplifier as S, MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'
 const f32 = (p) => { const b = readFileSync(p); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) }
 // error budget per part: caps carry the reflections, small hidden hardware does not
-const WEIGHT = { corner_cap: 0.3, edge_cap: 0.3, center_cap: 0.6, corner_clear: 1.2, edge_clear: 1.6, center_clear: 1.8, core_clear: 2, magnet: 5, screw: 4, center_steel: 4, capsule: 2, center_copper: 1.6 }
+const WEIGHT = { corner_cap: 0.3, edge_cap: 0.3, center_cap: 0.6, corner_clear: 1.2, edge_clear: 1.6, center_clear: 1.8, core_clear: 2, magnet: 3, screw: 2.6, ring_a: 4, ring_b: 4, capsule: 1.6, dial_a: 1.3, dial_b: 1.3 }
 function simplify({ n, raw, err }) {
   const pos = f32(`${raw}/${n}.pos`), nrm = f32(`${raw}/${n}.nrm`), idx = new Uint32Array(f32(`${raw}/${n}.idx`).buffer)
   const lim = err * (WEIGHT[n] ?? 1)

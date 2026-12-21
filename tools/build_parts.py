@@ -82,15 +82,21 @@ def center_mint(x,y,z):
     c=rmin(cyl(rho,z,6.9,20.35,22.7,.3),cyl(rho,z,5.6,22.4,24.3,.4),.3)
     c=cut(c,rmaxn([mn(np.abs(x),np.abs(y))-.75,23.4-z],.1),.15)
     return cut(c,cyl(rho,z,2.6,10,23.7,.2),.2)
-def center_copper(x,y,z):
+TEETH=lambda th,n,p: np.tanh(3.2*np.cos(n*th+p))
+def dial_a(x,y,z): # upper dial, 24 teeth
     rho=np.sqrt(x*x+y*y); th=np.arctan2(y,x)
-    sw=lambda n,p: np.tanh(3.2*np.cos(n*th+p))
-    a=cyl(rho,z,6.0+.34*sw(24,0),18.9,20.2,.12); b=cyl(rho,z,5.75+.42*sw(16,.6),17.7,19.1,.12)
+    a=rmin(cyl(rho,z,6.0+.34*TEETH(th,24,0),19.0,20.2,.12),cyl(rho,z,5.0,20.0,20.45,.12),.1)
+    a=cut(a,cyl(np.sqrt((x-4.75)**2+y*y),z,.42,20.2,21,.08),.08) # index mark
+    return cut(a,rho-3.9,.15)
+def dial_b(x,y,z): # lower dial, 16 teeth over eight cam steps
+    rho=np.sqrt(x*x+y*y); th=np.arctan2(y,x)
+    b=cyl(rho,z,5.75+.42*TEETH(th,16,.6),17.7,18.85,.12)
     st=17.0+.55*(((th/np.pi*4)%1)); c=rmax(rho-5.3,mx(st-z,z-18.0),.12)
-    return cut(rmin(rmin(a,b,.08),c,.08),rho-3.9,.15)
-def center_steel(x,y,z): # MagLev ring pair
-    rho=np.sqrt(x*x+y*y); f=lambda a,b: rmaxn([rho-3.75,2.25-rho,slab(z,a,b)],.18)
-    return mn(f(16.7,17.9),f(18.6,19.8))
+    return cut(rmin(b,c,.08),rho-3.9,.15)
+def ring(z0): # one of the MagLev pair
+    def f(x,y,z): return rmaxn([np.sqrt(x*x+y*y)-3.75,2.25-np.sqrt(x*x+y*y),slab(z,z0,z0+1.2)],.18)
+    return f
+ring_a=ring(18.6); ring_b=ring(16.7)
 def screw(x,y,z):
     rho=np.sqrt(x*x+y*y)
     th=.12*np.sin(2*np.pi*z/.8-np.arctan2(y,x))
@@ -124,8 +130,8 @@ PARTS={
  'corner_cap':(corner_cap,C([8.6]*3,[28.4]*3),1),'corner_clear':(corner_clear,C([2.0]*3,[27.4]*3),1),
  'edge_cap':(edge_cap,C([8.6,8.6,-9.9],[28.4,28.4,9.9]),1),'edge_clear':(edge_clear,C([2.6,2.6,-10],[27.4,27.4,10]),1),
  'center_cap':(center_cap,C([-9.8,-9.8,22.6],[9.8,9.8,28.4]),.9),'center_clear':(center_clear,C([-12,-12,12.6],[12,12,24.2]),1),
- 'center_mint':(center_mint,C([-7.4,-7.4,20],[7.4,7.4,24.8]),.75),'center_copper':(center_copper,C([-7,-7,16.4],[7,7,20.8]),.6),
- 'center_steel':(center_steel,C([-4.4,-4.4,16.2],[4.4,4.4,20.4]),.55),'screw':(screw,C([-2.7,-2.7,9],[2.7,2.7,22]),.5),
+ 'center_mint':(center_mint,C([-7.4,-7.4,20],[7.4,7.4,24.8]),.75),'dial_a':(dial_a,C([-7,-7,18.6],[7,7,20.9]),.6),'dial_b':(dial_b,C([-7,-7,16.4],[7,7,19.3]),.6),
+ 'ring_a':(ring_a,C([-4.4,-4.4,18.1],[4.4,4.4,20.3]),.55),'ring_b':(ring_b,C([-4.4,-4.4,16.2],[4.4,4.4,18.4]),.55),'screw':(screw,C([-2.7,-2.7,9],[2.7,2.7,22]),.5),
  'capsule':(capsule,C([-3,-3,-2.8],[3,3,.5]),.45),'magnet':(magnet,C([-2,-2,-2.7],[2,2,.4]),.45),
  'core_clear':(core_clear,C([-15.6]*3,[15.6]*3),1.15)}
 def build(job):

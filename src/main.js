@@ -13,8 +13,8 @@ gsap.config({ nullTargetWarn: false })
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x) }, mix = (a, b, t) => a + (b - a) * t
-const KEYS = ['hero', 'turns', 'coat', 'inside', 'magnets', 'feel', 'last', 'speed', 'yours']
-const SPEND = [3, 3, 3, 3, 3, 4] // turns made while each page rolls into the next; 19 in all
+const KEYS = ['hero', 'turns', 'coat', 'inside', 'parts', 'magnets', 'feel', 'last', 'speed', 'yours']
+const SPEND = [3, 3, 3, 2, 2, 3, 3] // turns made while each page rolls into the next; 19 in all
 const say = (t) => ($('#say').textContent = t)
 
 const sound = new Sound()
@@ -59,7 +59,7 @@ function applyPose(dt) {
   const px = calm ? 0 : pointer.nx, py = calm ? 0 : pointer.ny, idle = calm || cube.drag ? 0 : 1, e = 1 - Math.exp(-dt * 4.5)
   pose.rx = mix(pose.rx ?? 0, py * 0.13 + Math.sin(time * 0.6) * 0.05 * idle, e); pose.ry = mix(pose.ry ?? 0, px * 0.2 + Math.sin(time * 0.41) * 0.11 * idle, e)
   const g = cube.group; g.scale.setScalar(s); g.rotation.copy(eul.set(m('pitch') + pose.rx * (1 - macro * 0.45) + pose.lx, m('yaw') + pose.ry * (1 - macro * 0.35) + pose.ly + pose.spin, m('roll') + pose.jolt + (pose.bank ?? 0) + (calm ? 0 : Math.sin(time * 0.33) * 0.02), 'XYZ'))
-  focus.set(m('fx'), m('fy'), m('fz')).multiplyScalar(-s).applyEuler(g.rotation); g.position.set(m('ox') * W * unit, m('oy') * H * unit, 0).add(focus)
+  focus.set(m('fx'), m('fy'), m('fz')).multiplyScalar(-s).applyEuler(g.rotation); stage.aim.set(m('ox') * W * unit, m('oy') * H * unit, 0); g.position.copy(stage.aim).add(focus)
   stage.du.uDof.value = m('dof')
   const u = stage.shared; u.uCoatV.value.set(0.94, 0.24, 0.24).normalize().applyEuler(g.rotation); u.uLamp.value = mix(u.uLamp.value, px * 0.75 + Math.sin(time * 0.5) * 0.25, e)
 }
@@ -86,17 +86,21 @@ function onScroll(y) {
   const key = t > 0.5 ? n.k : s.k
   if (key !== chapter) enter(key)
   // the story: nineteen turns, spent while pages roll
-  let want = 0; for (let k = 0; k < Math.min(i, 6); k++) want += SPEND[k]; if (i < 6) want += Math.round(SPEND[i] * clamp((t - 0.06) / 0.88)); storyTo = unlocked && i >= 6 ? 20 : Math.min(want, unlocked ? 20 : 19)
-  const v = cube.view, u = stage.shared; v.explode = shot.ex; v.axial = shot.ax; v.slab = shot.slab; v.feature = shot.feat; v.part = shot.part; v.strip = shot.strip; v.clear = 1 - 0.82 * shot.strip
+  let want = 0; for (let k = 0; k < Math.min(i, SPEND.length); k++) want += SPEND[k]; if (i < SPEND.length) want += Math.round(SPEND[i] * clamp((t - 0.06) / 0.88)); storyTo = unlocked && i >= SPEND.length ? 20 : Math.min(want, unlocked ? 20 : 19)
+  const v = cube.view, u = stage.shared; v.explode = shot.ex; v.axial = shot.ax; v.slab = shot.slab; v.solo = shot.solo; v.far = shot.far; for (let k = 0; k < 4; k++) { v.show[k] = shot[`c${k + 1}`]; v.open[k] = shot[`o${k + 1}`] } v.strip = shot.strip; v.clear = 1 - 0.82 * shot.strip
   v.xray = mix(-60, 52, shot.xr); u.uXray.value = v.xray; u.uWipe.value = shot.strip > 0.001 ? mix(56, -62, shot.strip) : 99; u.uCoatX.value = s.k === 'coat' || n?.k === 'coat' ? mix(44, -52, s.k === 'coat' ? sa.coat : t < 0.3 ? 1 : 0) : -99; u.uGlow.value = shot.glow
-  const m = s.k === 'magnets' ? p : 0, ip = (onScroll.ip = s.k === 'inside' ? (t > 0.1 ? 1 : p) : -1)
-  beats.forEach((b) => { const on = ip >= b.a && ip <= b.b; if (on !== b.on) { b.on = on; beat(b.el, on) } })
+  const m = s.k === 'magnets' ? p : 0
+  beats.forEach((b) => { const on = s.k === b.sec && t < 0.24 && p >= b.a && p <= b.b; if (on !== b.on) { b.on = on; beat(b.el, on) } })
   const cut = [0.18, 0.4, 0.56, 0.7], step = s.k === 'magnets' ? cut.filter((c) => m > c).length : 0
   if (step !== onScroll.step) { onScroll.step = step; const tot = [0, 48, 68, 88, 100][step]; $$('#mags li').forEach((l, k) => l.classList.toggle('on', k === step - 1)); cube.hlTo = [0, 1, 2, 3].map((k) => (step - 1 === k ? 1 : 0)); gsap.to(onScroll.n, { v: tot, duration: calm ? 0 : 0.7, ease: 'power2.out', overwrite: true, onUpdate() { const x = Math.round(onScroll.n.v); if ($('#magN').textContent !== '' + x) { $('#magN').textContent = x; sound.tick(x) } } }) }
+  // a new piece takes the stage: the page spins its row, and it flies in
+  if (s.k === 'parts' && t < 0.3) { const at = [shot.c1, shot.c2, shot.c3, shot.c4].findIndex((x) => x > 0.5); if (at !== onScroll.at) { onScroll.at = at; if (at >= 0) { sound.whoosh(at % 2 ? 0.4 : -0.4); if (!calm) gsap.to(slices.r, { [at % 3]: Math.round(slices.r[at % 3]) + 1, duration: 1.3, ease: 'expo.out', overwrite: 'auto' }) } } } else onScroll.at = -1
+  // scrolling through the open mechanism works both dials from end to end
+  if (s.k === 'feel' && t < 0.1) { const run = (a, b) => Math.min(7, Math.floor(clamp((p - a) / (b - a)) * 8)), want = p < 0.13 ? '' : p > 0.62 ? '3,3' : `${run(0.16, 0.36)},${run(0.38, 0.58)}`; if (want !== onScroll.dial) { onScroll.dial = want; if (want) pickFeel(...want.split(',').map(Number)) } }
   sound.tension(s.k === 'last' || (n?.k === 'last' && t > 0.5) ? (cube.state.solved ? 0 : 1) : 0)
 }
 onScroll.n = { v: 0 }
-const beats = $$('#beats > div').map((el) => ({ el, a: +el.dataset.in, b: +el.dataset.out, on: false }))
+const beats = $$('.beats > div').map((el) => ({ el, sec: el.closest('section').id, a: +el.dataset.in, b: +el.dataset.out, on: false }))
 function beat(el, on) {
   gsap.killTweensOf([el, ...el.querySelectorAll('i, p')])
   if (!on) return gsap.to(el, { autoAlpha: 0, duration: calm ? 0 : 0.2, onComplete: () => el.classList.remove('on') })
@@ -106,8 +110,8 @@ function beat(el, on) {
 function enter(key) {
   const prev = chapter; chapter = key; sound.pad(key)
   const b = BOARDS[key], r = document.documentElement.style; r.setProperty('--ink', b.text); r.setProperty('--bg', b.bg); $('meta[name=theme-color]').content = b.bg
-  $('#grab').classList.toggle('lock', key === 'last' || key === 'yours'); $('#grab').hidden = ['coat', 'inside', 'magnets', 'speed'].includes(key)
-  $('.count').classList.toggle('gone', ['speed', 'yours', 'magnets', 'coat', 'inside'].includes(key))
+  $('#grab').classList.toggle('lock', key === 'last' || key === 'yours'); $('#grab').hidden = ['coat', 'inside', 'parts', 'magnets', 'speed'].includes(key)
+  $('.count').classList.toggle('gone', ['speed', 'yours', 'magnets', 'coat', 'inside', 'parts'].includes(key))
   if (prev === 'speed') stopRun(); if (prev === 'yours') leaveYours(); if (key === 'speed') setTimeout(() => chapter === 'speed' && run(3.91), calm ? 0 : 700)
   if (key === 'feel') { feel.t = 0.4; pickFeel(feel.x, feel.y, false) }
 }
@@ -141,13 +145,13 @@ $('#pad').innerHTML = Array.from({ length: 64 }, (_, i) => { const x = i % 8, y 
 function pickFeel(x, y, go = true) {
   feel.x = clamp(x, 0, 7); feel.y = clamp(y, 0, 7)
   $$('#pad button').forEach((b) => { const on = +b.dataset.x === feel.x && +b.dataset.y === feel.y; b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; b.setAttribute('aria-pressed', on) })
-  $('#read').textContent = `Tension ${feel.x + 1} of 8, bounce ${feel.y + 1} of 8`; if (go) { sound.tick(feel.x + feel.y); feel.t = 0.02 }
+  $('#read').textContent = `Tension ${feel.x + 1} of 8, bounce ${feel.y + 1} of 8`; $('#tenN').textContent = feel.x + 1; $('#bouN').textContent = feel.y + 1; cube?.setDials(feel.x, feel.y); if (go) feel.t = 0.35
 }
 $('#pad').addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && !coarse) pickFeel(+b.dataset.x, +b.dataset.y) })
 $('#pad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { wake(); pickFeel(+b.dataset.x, +b.dataset.y) } })
 $('#pad').addEventListener('keydown', (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (d) { e.preventDefault(); pickFeel(feel.x + d[0], feel.y + d[1]); $('#pad .on').focus() } })
 function feelTick(dt) {
-  if (chapter !== 'feel' || cube.busy || storyTo !== story) return
+  if (chapter !== 'feel' || shot.solo > 0.02 || cube.busy || storyTo !== story) return
   feel.t -= dt; if (feel.t > 0) return
   feel.t = 1.1; play(extra.at(-1) === 'R' ? "R'" : 'R', { dur: 0.2 + feel.x * 0.075, ov: feel.y * 0.62, bright: 0.8 + feel.x * 0.06 })
 }
@@ -227,7 +231,7 @@ grab.addEventListener('pointerup', drop); grab.addEventListener('pointercancel',
 addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY, nx: (e.clientX / W) * 2 - 1, ny: (e.clientY / H) * 2 - 1, in: true } }, { passive: true })
 document.addEventListener('pointerleave', () => (pointer.in = false))
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !'rludfb'.includes(e.key.toLowerCase()) || e.key.length > 1 || ['speed', 'coat', 'inside', 'magnets'].includes(chapter) || (chapter === 'yours' && you.phase === 'busy')) return
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !'rludfb'.includes(e.key.toLowerCase()) || e.key.length > 1 || (['speed', 'coat', 'inside', 'parts', 'magnets'].includes(chapter) || shot.solo > 0.05) || (chapter === 'yours' && you.phase === 'busy')) return
   wake(); play(e.key.toUpperCase() + (e.shiftKey ? "'" : ''))
 })
 $('#sound').onclick = () => { const v = !sound.on; localStorage.setItem('sound', v ? 'on' : 'off'); setSound(v) }
@@ -242,26 +246,48 @@ const LEAN = { R: [0, -0.34], L: [0.02, 1.02], U: [0.24, 0], D: [-0.98, 0.1], F:
 function lean(m) { if (calm || !m || !['turns', 'yours'].includes(chapter)) return; const [x, y] = LEAN[m[0]], k = chapter === 'turns' ? 1 : 0.12; gsap.timeline({ overwrite: true }).to(pose, { lx: x * k, ly: y * k, duration: 0.5, ease: 'power3.out', overwrite: 'auto' }).to(pose, { lx: 0, ly: 0, duration: 1.3, ease: 'power3.inOut' }, 1.0) }
 const cue = { ex: 0, slab: 0, xr: 0, strip: 0 }
 function fx() { // parts parting, meeting and being scanned all make a noise
-  const v = shot, pass = (k, lv) => (cue[k] < lv) !== (v[k] < lv)
-  if (chapter === 'inside' || chapter === 'magnets') { for (let i = 1; i < 9; i++) if (pass('ex', i / 9)) sound.snap(0.28 + 0.03 * i, 1.5 - i * 0.06); if (pass('slab', 0.5)) sound.snap(1, 0.7); if (pass('ex', 0.015)) sound.snap(1.2, 0.85); for (let i = 1; i < 12; i++) if (pass('xr', i / 12) || pass('strip', i / 12)) sound.tick(i) }
+  const v = shot, pass = (k, lv) => (cue[k] < lv) !== (v[k] < lv), out = v.ex > cue.ex
+  if (['inside', 'magnets'].includes(chapter)) { for (let i = 1; i < 9; i++) if (pass('ex', i / 9)) sound.part(i % 3 ? 'capsule' : 'shell', out, (i % 2 ? 0.5 : -0.5) * (i / 9), i % 4); if (pass('slab', 0.5)) sound.part('shell', v.slab > cue.slab); if (pass('ex', 0.015)) sound.snap(1, 0.9); for (let i = 1; i < 10; i++) if (pass('strip', i / 10)) sound.tick(i) }
   Object.assign(cue, { ex: v.ex, slab: v.slab, xr: v.xr, strip: v.strip })
+  fx.scan = Math.max((fx.scan ?? 0) * 0.93, Math.min(1, Math.abs(v.xr - (fx.xr ?? 0)) * 60)); fx.xr = v.xr
 }
 
 /* ---------- callouts ---------- */
-const TAGS = { cap: ['cap', -0.31, 0.3], shell: ['shell', 0.34, 0.31], mint: ['mint', -0.36, 0.04], core: ['core', 0.36, 0.0], capsule: ['capsule', 0.33, -0.27] }
-const NTAG = { cap: [0, -0.3, 0.36], shell: [0, 0.3, 0.36], mint: [0, -0.32, 0.2], core: [0, 0.32, 0.13], capsule: [0, 0.3, -0.09] }
-const tags = $$('#tags li').map((el) => { const s = 'http://www.w3.org/2000/svg', path = document.createElementNS(s, 'path'), halo = document.createElementNS(s, 'path'), dot = document.createElementNS(s, 'circle'); dot.setAttribute('r', 4); halo.classList.add('halo'); $('#wires').append(halo, path, dot); return { el, k: el.dataset.at, path, halo, dot } })
-function anchor(k) {
-  const f = (pred) => cube.pieces.find(pred), P = (o, v) => v.clone().applyMatrix4(o.mat), z = (v) => new THREE.Vector3(...v), has = (o, a) => o.p.pos.every((x, i) => x === a[i])
-  const front = f((o) => o.kind === 'center' && has(o, [0, 0, 1]))
-  return k === 'cap' ? P(front, z([-5, 5, 27.5 + 17 * cube.view.axial])) : k === 'mint' ? P(front, z([-6, 0, 21.4 + 13.5 * cube.view.axial])) : k === 'core' ? z([4, 3, 8]) : k === 'shell' ? P(f((o) => has(o, [1, 1, 1])), z([14, 14, 14])) : P(f((o) => has(o, [1, -1, 0])), z([22.6, 22.6, 9]))
+// where each label sits, from the middle of the screen: [x, y] on wide screens
+const TAGS = {
+  all: { cap: [-0.31, 0.3], shell: [0.34, 0.31], mint: [-0.36, 0.04], core: [0.36, 0], capsule: [0.33, -0.27] },
+  corner: { cap: [0.34, 0.3], shell: [-0.16, 0.36], capsule: [-0.24, 0.12], magnet: [0.26, -0.36] },
+  edge: { cap: [0.36, 0.2], shell: [-0.14, 0.36], capsule: [0.3, 0.38], magnet: [-0.24, 0.08] },
+  center: { shell: [-0.27, 0.2], dial: [-0.1, 0.36], ring: [0.0, -0.3], screw: [0.12, 0.4], mint: [0.24, -0.34], cap: [0.37, 0.32] },
+  dials: { a: [0.09, 0.4], b: [-0.12, 0.42] },
+}
+const NTAG = { cap: [-0.3, 0.36], shell: [0.3, 0.36], mint: [-0.32, 0.2], core: [0.32, 0.13], capsule: [0.3, -0.09] }, NARROW = {
+  corner: { cap: [0.3, 0.33], shell: [-0.3, 0.43], capsule: [-0.3, 0.35], magnet: [0.24, -0.1] }, edge: { cap: [0.3, 0.33], shell: [-0.3, 0.43], capsule: [0.16, -0.1], magnet: [-0.3, 0.33] },
+  center: { shell: [-0.3, 0.41], dial: [-0.02, 0.33], ring: [-0.3, -0.06], screw: [0.14, 0.33], mint: [0.06, -0.1], cap: [0.3, -0.02] }, dials: { a: [0.1, 0.1], b: [-0.26, 0.43] },
+}
+const tags = $$('.tags li').map((el) => { const s = 'http://www.w3.org/2000/svg', set = el.parentNode.dataset.set, path = document.createElementNS(s, 'path'), halo = document.createElementNS(s, 'path'), dot = document.createElementNS(s, 'circle'); dot.setAttribute('r', 4); halo.classList.add('halo'); $('#wires').append(halo, path, dot); return { el, set, k: el.dataset.at, i: [...el.parentNode.children].indexOf(el), path, halo, dot } })
+const V3 = (v) => new THREE.Vector3(...v)
+function anchor(t) {
+  if (t.set !== 'all') {
+    // several parts share a name: keep to the one nearest the label
+    const near = (all) => { if (t.pick && all.includes(t.pick) && t.o > 0.02) return t.pick; const q = new THREE.Vector3(), d = (s) => { const a = toScreen(q.setFromMatrixPosition(s.tag)); return Math.hypot(a.x - t.lx, a.y - t.ly) }; return (t.pick = all.reduce((a, b) => (d(b) < d(a) ? b : a))) }
+    const dial = t.set === 'dials' ? (t.k === 'a' ? 0 : 1) : t.k === 'dial' ? 0 : -1, f = dial >= 0 ? cube.find('center', 'dial', (all) => all[dial]) : cube.find(t.set, t.k, t.k === 'ring' ? null : near); if (!f) return V3([0, 0, 0])
+    // hold on to the rim, not the hole, and stay put while the dial turns
+    if (dial >= 0) { const up = V3([0, 1, 0]).transformDirection(new THREE.Matrix4().multiplyMatrices(cube.group.matrixWorld, f.s.tag).invert()), a = Math.atan2(up.y, up.x); return V3([Math.cos(a) * 5, Math.sin(a) * 5, f.c.z]).applyMatrix4(f.s.tag) } if (t.k === 'ring') return V3([0, 3, f.c.z]).applyMatrix4(f.s.tag)
+    const c = t.k === 'cap' && t.set !== 'center' ? V3(t.set === 'corner' ? [27.7, 20, 20] : [27.7, 20, 0]) : t.k === 'shell' && t.set !== 'center' ? V3(t.set === 'corner' ? [10, 20, 14] : [20, 10, 0]) : f.c; return c.clone().applyMatrix4(f.s.tag)
+  }
+  const f = (pred) => cube.pieces.find(pred), P = (o, v) => v.applyMatrix4(o.mat), has = (o, a) => o.p.pos.every((x, i) => x === a[i]), front = f((o) => o.kind === 'center' && has(o, [0, 0, 1]))
+  return t.k === 'cap' ? P(front, V3([-5, 5, 27.5 + 17 * cube.view.axial])) : t.k === 'mint' ? P(front, V3([-6, 0, 20 + 10 * cube.view.axial])) : t.k === 'core' ? V3([4, 3, 8]) : t.k === 'shell' ? P(f((o) => has(o, [1, 1, 1])), V3([14, 14, 14])) : P(f((o) => has(o, [1, -1, 0])), V3([22.6, 22.6, 9]))
 }
 function tagTick() {
-  const q = onScroll.ip ?? -1, on = chapter === 'inside' ? smooth(0.34, 0.42, q) * (1 - smooth(0.505, 0.535, q)) : 0
-  tags.forEach((t, i) => {
-    const o = clamp(on * 1.9 - i * 0.18); if (o === t.o && !o) return; t.o = o; const cfg = narrow ? NTAG[t.k] : TAGS[t.k], a = toScreen(anchor(t.k)), left = cfg[1] < 0, w = t.w || (t.w = t.el.offsetWidth), x = left ? Math.max(w + 12, W * (0.5 + cfg[1])) : Math.min(W - w - 12, W * (0.5 + cfg[1])), y = H * (0.5 - cfg[2])
+  const page = (k) => (chapter === k && onScroll.seen === k ? 1 : 0), on = { all: page('inside') * smooth(0.8, 1, shot.ax), corner: page('parts') * smooth(0.7, 1, shot.o1 * shot.c1), edge: page('parts') * smooth(0.7, 1, shot.o2 * shot.c2), center: page('parts') * smooth(0.75, 1, shot.o3 * shot.c3), dials: page('feel') * smooth(0.85, 1, shot.o3 * shot.c3) }
+  tags.forEach((t) => {
+    const o = clamp(on[t.set] * 1.9 - t.i * 0.16); if (o === t.o && !o) return; t.o = o
+    const cfg = narrow ? (t.set === 'all' ? NTAG : NARROW[t.set])[t.k] : TAGS[t.set][t.k], w = t.w || (t.w = t.el.offsetWidth), left = cfg[0] < 0, x = left ? Math.max(w + 12, W * (0.5 + cfg[0])) : Math.min(W - w - 12, W * (0.5 + cfg[0])), y = H * (0.5 - cfg[1]); t.lx = x; t.ly = y; const a = toScreen(anchor(t))
     t.el.style.opacity = o; t.el.style.transform = `translate3d(${left ? x - w : x}px,${y - 22 + (1 - o) * 16}px,0)`; t.el.style.textAlign = left ? 'right' : 'left'
-    const sx = left ? x + 12 : x - 12, mx = mix(sx, a.x, 0.35); const line = `M${sx} ${y}L${mix(sx, mx, o)} ${y}L${mix(mx, a.x, o)} ${mix(y, a.y, o)}`; t.path.setAttribute('d', line); t.halo.setAttribute('d', line); t.halo.style.setProperty('--o', o); t.dot.setAttribute('cx', mix(mx, a.x, o)); t.dot.setAttribute('cy', mix(y, a.y, o)); t.path.style.setProperty('--o', o); t.dot.style.setProperty('--o', o)
+    // leave from the side or the bottom of the label, whichever faces the part
+    const over = a.x > (left ? x - w : x) - 20 && a.x < (left ? x : x + w) + 20, sx = over ? clamp(a.x, (left ? x - w : x) + 16, (left ? x : x + w) - 16) : left ? x + 8 : x - 8, sy = over ? y + (a.y > y ? 20 : -20) : y, mx = over ? sx : mix(sx, a.x, 0.35)
+    const line = `M${sx} ${sy}L${mix(sx, mx, o)} ${sy}L${mix(mx, a.x, o)} ${mix(sy, a.y, o)}`; t.path.setAttribute('d', line); t.halo.setAttribute('d', line); t.halo.style.setProperty('--o', o); t.dot.setAttribute('cx', mix(mx, a.x, o)); t.dot.setAttribute('cy', mix(sy, a.y, o)); t.path.style.setProperty('--o', o); t.dot.style.setProperty('--o', o)
   })
 }
 
@@ -269,7 +295,7 @@ function tagTick() {
 let slow = 0, frames = 0, lastY = 0
 function frame(t, ms) {
   const dt = Math.min(0.05, ms / 1000); time += dt; lenis?.raf(t * 1000)
-  const y = lenis ? lenis.scroll : scrollY; if (y !== lastY || frames < 3) onScroll(y); sound.wind(((y - lastY) / Math.max(dt, 0.004)) * 0.016); { const vel = clamp((y - lastY) / Math.max(dt, 0.004) / H, -3, 3), e = 1 - Math.exp(-dt * 5); pose.bank = mix(pose.bank ?? 0, calm ? 0 : vel * 0.05, e); pose.rush = mix(pose.rush ?? 0, calm ? 0 : Math.abs(vel) * 0.03, e) } lastY = y
+  const y = lenis ? lenis.scroll : scrollY; if (y !== lastY || frames < 3) onScroll(y); sound.scene({ near: clamp((shot.z - 1.4) / 3.5), wind: ((y - lastY) / Math.max(dt, 0.004)) * 0.016, uv: shot.glow ?? 0, scan: fx.scan ?? 0 }); { const vel = clamp((y - lastY) / Math.max(dt, 0.004) / H, -3, 3), e = 1 - Math.exp(-dt * 5); pose.bank = mix(pose.bank ?? 0, calm ? 0 : vel * 0.05, e); pose.rush = mix(pose.rush ?? 0, calm ? 0 : Math.abs(vel) * 0.03, e) } lastY = y
   tell(); feelTick(dt); fx()
   if (runT?.live) { runT.t = Math.min(runT.total, runT.t + dt); digits((runT.t / runT.total) * 3.91); if (runT.t >= runT.total && !cube.busy) { runT = null; sound.bloom(); if (!calm) gsap.fromTo('#clock span', { fontStretch: '150%' }, { fontStretch: '100%', duration: 1.2, ease: 'elastic.out(1,.4)', stagger: 0.03 }) } }
   if (you.phase === 'timing') { you.t += ms / 1000; $('#timer').textContent = secsText(you.t) }
@@ -279,14 +305,14 @@ function frame(t, ms) {
   }
   applyPose(dt); cube.group.updateMatrixWorld(true)
   // pieces lean away from the cursor when the cube is open
-  const open = cube.view.explode, g = new THREE.Vector3()
+  const open = cube.view.explode * (1 - shot.solo), g = new THREE.Vector3()
   const near = open > 0.15 && shot.z < 2.6 && pointer.in && !calm ? (o) => { const s = toScreen(g.setFromMatrixPosition(o.mat).addScaledVector(o.dir, 18)); const dx = s.x - pointer.x, dy = s.y - pointer.y, d = Math.hypot(dx, dy), r = H * 0.2; return g.copy(o.dir).normalize().multiplyScalar(d < r ? (1 - d / r) ** 2 * 2600 * open : 0) } : null
   cube.update(dt, time, near)
   stage.shared.uClosed.value = clamp(1 - cube.view.explode * 2.2 - cube.view.scatter * 2 - cube.view.strip * 2 - cube.view.slab * 1.2 - shot.xr * 1.4); cube.clearMat.uniforms.uAmt.value = cube.view.clear
   const u = stage.u; u.uTime.value = time; u.uRow.value.set(...slices.r); u.uCol.value.set(...slices.c); u.uShadow.value = 1 - 0.5 * cube.view.strip
   const c = toScreen(g.set(0, 0, 0)), d = u.uDpr.value; u.uMag.value.set(hand.x * W * d, (1 - hand.y) * H * d); u.uShift.value.set((hand.x - 0.5) * 0.022, (0.5 - hand.y) * 0.016); stage.shared.uHand.value.set((hand.x - 0.5) * 2.3, (0.5 - hand.y) * 1.9, -0.34).normalize(); u.uHub.value.set(c.x * d, (H - c.y) * d)
   // where can the cube be touched
-  const size = Math.abs(toScreen(g.set(0, 0, 0)).x - W / 2) * 0 + Math.min(W, 92 * cube.group.scale.x / ((2 * Math.tan((stage.cam.fov * Math.PI) / 360) * 300) / H)); grab.style.width = grab.style.height = `${size}px`; grab.style.transform = `translate3d(${c.x - size / 2}px,${c.y - size / 2}px,0)`
+  const size = Math.abs(toScreen(g.set(0, 0, 0)).x - W / 2) * 0 + Math.min(W, 92 * cube.group.scale.x / ((2 * Math.tan((stage.cam.fov * Math.PI) / 360) * 300) / H)); grab.style.width = grab.style.height = `${size}px`; grab.style.transform = `translate3d(${c.x - size / 2}px,${c.y - size / 2}px,0)`; grab.style.visibility = shot.solo > 0.05 ? 'hidden' : ''
   tagTick(); stage.render()
   // shed resolution before shedding frames
   frames++; if (!document.hidden && frames > 40) { slow += ms > 24 ? 1 : ms < 18 ? -0.5 : 0; slow = Math.max(-1, slow); if (slow > 40 && stage.scale > 0.55) { stage.scale *= 0.82; stage.resize(); slow = 0 } }
@@ -302,6 +328,10 @@ async function boot() {
   stage.drawBoards(W, H); cube = new Cube(parts, stage.shared); cube.calm = calm; cube.reset(invert(STORY)); stage.setCube(cube)
   cube.on.start = (a) => { if (a.move) { if (!a.mute) { sound.scrape(Math.min(a.dur, 0.3), a.quiet ? 0.4 : 1); if (!a.quiet) sound.note(a.move, a.sing || (a.soft ? 0.55 : 0.8), a.soft ? 0.35 : 0.9) } if (!a.quiet && !a.soft) kick(a.move); flash(a.move); if (!a.quiet && !a.soft && !a.mute) lean(a.move); if (a.soft && !calm) gsap.fromTo(pose, { jolt: (Math.random() - 0.5) * 0.05 }, { jolt: 0, duration: 0.25, overwrite: 'auto' }) }
     if (chapter === 'yours' && you.phase === 'armed' && (a.user || extra.length)) { setYou('timing'); you.made = [] } if (chapter === 'yours' && you.phase === 'timing' && a.move) you.made.push(a.move) }
+  const panOf = (p) => clamp((toScreen(p).x / W) * 2 - 1, -1, 1) * 0.7
+  let heard = 0, heardAt = 0
+  cube.on.part = (s, out) => { if (time - heardAt > 0.03) { heardAt = time; heard = 0 } if (heard++ < 5) sound.part(s.snd, out, panOf(new THREE.Vector3().setFromMatrixPosition(s.piece ? s.piece.mat : cube.coreMat).add(s.out)), s.n ?? 0) }
+  cube.on.dial = (which, level) => { sound.detent(which, clamp(level, 0, 7), which ? -0.15 : 0.15); if (!calm) gsap.fromTo(which ? '#bouN' : '#tenN', { yPercent: -45, scaleY: 1.35 }, { yPercent: 0, scaleY: 1, duration: 0.28, ease: 'back.out(3)', overwrite: true }) }
   cube.on.snap = (a) => { if (!a.mute) sound.snap(a.quiet ? 0.35 : a.soft ? 0.6 : 0.95, a.bright || 1) }
   cube.on.done = () => { if (cube.queue.length || !cube.state.solved) return; if (chapter === 'last') solvedNow(); if (chapter === 'yours' && you.phase === 'timing') finish(`Solved in ${secsText(you.t)} seconds and ${you.made.length} turns.`) }
   if (!calm) { lenis = new Lenis({ autoRaf: false, lerp: 0.095, wheelMultiplier: 0.9 }); gsap.ticker.lagSmoothing(0) }

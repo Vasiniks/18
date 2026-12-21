@@ -1,24 +1,30 @@
-// Everything heard is synthesised here. A turn is three things: plastic scrape, magnet snap, and its own note.
+// Everything heard is made here, live. Foley comes from foley.js; this file places it in a room and plays the music.
 import { ALL_TURNS } from './moves.js'
+import { RECIPES, room } from './foley.js'
 const DEG = { D: 0, B: 3, L: 5, F: 7, R: 10, U: 14 }
 const hz = (n) => 146.83 * 2 ** (n / 12) // D3
 export const noteOf = (m) => DEG[m[0]] + (m[1] === '2' ? 24 : m[1] === "'" ? 12 : 0)
-const PADS = { hero: [0, 7, 15], turns: [0, 7, 14], coat: [-2, 8, 14], inside: [-4, 8, 15], magnets: [-7, 5, 12], feel: [-2, 5, 14], last: [0, 7], speed: [-5, 7, 14], yours: [0, 10, 15] }
+const PADS = { hero: [0, 7, 15, 22], turns: [0, 7, 14, 21], coat: [-2, 5, 14, 20], inside: [-4, 8, 15, 19], parts: [-9, 3, 10, 17], magnets: [-7, 5, 12, 19], feel: [-2, 5, 14, 17], last: [0, 7, 12, 19], speed: [-5, 7, 14, 19], yours: [0, 10, 15, 22] }
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), rand = (a, b) => a + Math.random() * (b - a)
 export class Sound {
-  on = false
+  on = false; near = 0; last = {}
   #init() {
-    const c = (this.c = new (window.AudioContext || window.webkitAudioContext)())
-    this.master = c.createGain(); this.master.gain.value = 0
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; this.master.connect(comp).connect(c.destination)
-    const n = c.sampleRate * 1.9, ir = c.createBuffer(2, n, c.sampleRate)
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.4 }
-    this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.22; this.verb.connect(vg).connect(this.master)
-    const nb = (this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate)), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-    this.padF = c.createBiquadFilter(); this.padF.type = 'lowpass'; this.padF.frequency.value = 520; this.padF.Q.value = 0.4
-    this.padG = c.createGain(); this.padG.gain.value = 0.05; this.padF.connect(this.padG); this.padG.connect(this.master); this.padG.connect(this.verb)
-    this.osc = [0, 1, 2].flatMap((i) => [-4, 5].map((det) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.detune.value = det; o.connect(this.padF); o.start(); return { o, i } }))
-    const w = c.createBufferSource(); w.buffer = nb; w.loop = true; this.airF = c.createBiquadFilter(); this.airF.type = 'bandpass'; this.airF.Q.value = 0.8; this.airF.frequency.value = 500
-    this.air = c.createGain(); this.air.gain.value = 0; w.connect(this.airF).connect(this.air).connect(this.master); w.start()
+    const c = (this.c = new (window.AudioContext || window.webkitAudioContext)()), fs = c.sampleRate, G = (v, to) => { const g = c.createGain(); g.gain.value = v; if (to) g.connect(to); return g }
+    this.master = G(0); const comp = c.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4; comp.attack.value = 0.002; comp.release.value = 0.12; this.master.connect(comp).connect(c.destination)
+    // two spaces: a small treated room for plastic, a long soft hall for notes
+    const verb = (ir, g) => { const v = c.createConvolver(), b = c.createBuffer(2, ir[0].length, fs); ir.forEach((d, i) => b.copyToChannel(d, i)); v.buffer = b; v.connect(G(g, this.master)); return v }
+    this.room = G(0.5); this.room.connect(verb(room(fs, 0.42), 0.5)); this.hall = verb(room(fs, 2.8, { early: 5, damp: 2.4, seed: 9, gap: 0.06 }), 0.32)
+    this.shelf = c.createBiquadFilter(); this.shelf.type = 'highshelf'; this.shelf.frequency.value = 3200; this.shelf.connect(this.master); this.shelf.connect(this.room)
+    this.buf = {}; for (const k in RECIPES) this.buf[k] = RECIPES[k](fs).map((d) => { const b = c.createBuffer(1, d.length, fs); b.copyToChannel(d, 0); return b })
+    // pad: four soft voices, each a detuned pair, breathing through a slow filter
+    this.padF = c.createBiquadFilter(); this.padF.type = 'lowpass'; this.padF.frequency.value = 620; this.padF.Q.value = 0.3; const lfo = c.createOscillator(), lg = G(170, this.padF.frequency); lfo.frequency.value = 0.07; lfo.connect(lg); lfo.start()
+    this.padG = G(0.05, this.master); this.padF.connect(this.padG); this.padG.connect(this.hall)
+    this.osc = [0, 1, 2, 3].flatMap((i) => [-6, 5].map((det, k) => { const o = c.createOscillator(), p = c.createStereoPanner(); o.type = i ? 'triangle' : 'sawtooth'; o.detune.value = det; p.pan.value = (k ? 1 : -1) * (0.2 + i * 0.2); o.connect(G(i ? 1 : 0.32, p)); p.connect(this.padF); o.start(); return { o, i } }))
+    const nb = c.createBuffer(1, fs, fs), d = nb.getChannelData(0); for (let i = 0; i < fs; i++) d[i] = Math.random() * 2 - 1
+    const loop = (type, f, q) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = G(0, this.master); s.buffer = nb; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(g); s.start(); return { f: b.frequency, g: g.gain } }
+    this.air = loop('bandpass', 420, 0.7)
+    // lamp hum: mains buzz with a fizz on top, for the curing lamp and the x-ray
+    const hum = c.createOscillator(), hf = c.createBiquadFilter(); hum.type = 'sawtooth'; hum.frequency.value = 100; hf.type = 'bandpass'; hf.frequency.value = 700; hf.Q.value = 1.4; const hg = G(0, this.master); hum.connect(hf).connect(hg); hum.start(); this.hum = { f: hf.frequency, p: hum.frequency, g: hg.gain, z: loop('bandpass', 6200, 3) }
     this.pad(this.chapter || 'hero')
   }
   toggle(v = !this.on) {
@@ -27,30 +33,42 @@ export class Sound {
     return this.on
   }
   hush(hidden) { if (this.c && this.on) hidden ? this.c.suspend() : this.c.resume() }
-  pad(ch) { this.chapter = ch; if (!this.c) return; const p = PADS[ch]; for (const { o, i } of this.osc) o.frequency.setTargetAtTime(hz(p[i % p.length] - 12), this.c.currentTime, 0.5) }
-  tension(x) { if (this.c) { this.padF.frequency.setTargetAtTime(520 + x * 1400, this.c.currentTime, 0.2); this.padG.gain.setTargetAtTime(0.05 * (1 - x * 0.96), this.c.currentTime, 0.5) } }
-  wind(v) { if (this.on) { const a = Math.min(1, Math.abs(v) / 60); this.air.gain.setTargetAtTime(a * 0.07, this.c.currentTime, 0.08); this.airF.frequency.setTargetAtTime(300 + a * 1500, this.c.currentTime, 0.1) } }
-  #burst(t, f, q, g, len, type = 'bandpass') {
-    const c = this.c, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.noise
-    b.type = type; b.frequency.value = f; b.Q.value = q; a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0001, t + len)
-    s.connect(b).connect(a); a.connect(this.master); a.connect(this.verb); s.start(t, Math.random() * 0.8, len + 0.02)
+  pad(ch) { this.chapter = ch; if (!this.c) return; const p = PADS[ch]; for (const { o, i } of this.osc) o.frequency.setTargetAtTime(hz(p[i] - 12), this.c.currentTime, 0.45) }
+  tension(x) { if (this.c && x !== this.tn) { this.tn = x; this.padF.frequency.setTargetAtTime(620 + x * 1300, this.c.currentTime, 0.2); this.padG.gain.setTargetAtTime(0.05 * (1 - x * 0.96), this.c.currentTime, 0.5) } }
+  // every frame: how close the lens is, how fast the page moves, which lamp is lit
+  scene({ near = 0, wind = 0, uv = 0, scan = 0 }) {
+    if (!this.on) return; const t = this.c.currentTime, a = clamp(Math.abs(wind) / 60), set = (p, v, k = 0.08) => p.setTargetAtTime(v, t, k); this.near = near
+    set(this.shelf.gain, near * 4.5); set(this.room.gain, 0.5 - near * 0.36); set(this.air.g, a * 0.05); set(this.air.f, 260 + a * 1200)
+    const h = Math.max(uv, scan); set(this.hum.g, h * 0.05); set(this.hum.f, 500 + uv * 500 + scan * 1500); set(this.hum.p, scan > uv ? 150 : 100, 0.2); set(this.hum.z.g, h * 0.012)
   }
-  #ping(t, f, g, len, type = 'sine', send = true) {
-    const c = this.c, o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t)
-    a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g, t + 0.003); a.gain.exponentialRampToValueAtTime(0.0001, t + len)
-    o.connect(a); a.connect(this.master); if (send) a.connect(this.verb); o.start(t); o.stop(t + len + 0.02); return o
+  #play(name, { g = 1, rate = 1, pan = 0, at = 0, wet, bus, len } = {}) {
+    if (!this.on) return; const c = this.c, list = this.buf[name]; let i = Math.floor(Math.random() * list.length); if (i === this.last[name] && list.length > 1) i = (i + 1) % list.length; this.last[name] = i
+    const s = c.createBufferSource(), a = c.createGain(), p = c.createStereoPanner(), t = c.currentTime + at; s.buffer = list[i]; s.playbackRate.value = rate; a.gain.value = g; p.pan.value = clamp(pan, -0.8, 0.8)
+    s.connect(a).connect(p).connect(bus || this.shelf); if (wet) p.connect(wet); s.start(t); if (len) { a.gain.setValueAtTime(g, t); a.gain.setTargetAtTime(0, t + len * 0.7, len * 0.12); s.stop(t + len * 1.4) } return a
   }
-  scrape(len = 0.2, g = 1) { if (this.on) { const t = this.c.currentTime; this.#burst(t, 2600 + Math.random() * 900, 0.9, 0.05 * g, len); this.#burst(t, 5200, 1.2, 0.022 * g, len * 0.7) } }
-  snap(g = 1, bright = 1) {
-    if (!this.on) return; const t = this.c.currentTime, r = () => 0.94 + Math.random() * 0.12
-    this.#burst(t, 3400 * bright * r(), 1.4, 0.5 * g, 0.022); this.#burst(t + 0.007, 1500 * r(), 2.4, 0.4 * g, 0.034)
-    this.#ping(t, 1180 * bright * r(), 0.075 * g, 0.045, 'triangle'); this.#ping(t, 2310 * bright * r(), 0.045 * g, 0.03, 'triangle')
-    const o = this.#ping(t, 210, 0.3 * g, 0.075, 'sine', false); o.frequency.exponentialRampToValueAtTime(82, t + 0.07)
+  scrape(len = 0.2, g = 1) { const a = this.#play('slide', { g: 0.0001, rate: rand(0.9, 1.15) * clamp(0.24 / len, 0.8, 1.5), len }); if (a) { const t = this.c.currentTime; a.gain.cancelScheduledValues(t); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(0.2 * g, t + len * 0.35); a.gain.linearRampToValueAtTime(0.0001, t + len) } }
+  snap(g = 1, bright = 1, pan = 0) { this.#play('clack', { g: 0.62 * g * rand(0.88, 1), rate: bright * rand(0.95, 1.05), pan }); this.#play('clink', { g: 0.13 * g, rate: bright * rand(0.95, 1.08), pan, at: 0.004 }) }
+  note(m, g = 1, len = 0.9) { if (ALL_TURNS.includes(m)) this.#bar(noteOf(m), 0.34 * g, len) }
+  #bar(n, g, len, at = 0, pan = 0) { this.#play('bar', { g, rate: hz(n) / 330, pan, at, wet: this.hall, bus: this.master, len: len < 0.6 ? len : 0 }) }
+  tick(i = 0) { this.#play('tink', { g: 0.05, rate: 0.8 + (i % 12) * 0.035 }) }
+  // one notch of a dial. `level` 0..7; both ends have a hard stop
+  detent(which, level, pan = 0) {
+    this.#play('detent', { g: 0.7, rate: (which ? 0.8 : 1) * (0.94 + level * 0.022) * rand(0.99, 1.01), pan }); if (level === 0 || level === 7) this.#play('stop', { g: 0.5, rate: which ? 0.9 : 1.05, pan, at: 0.012 })
+    this.#bar([0, 3, 5, 7, 10, 12, 15, 17][level] + (which ? 0 : 12), 0.07, 0.3, 0.011, pan)
   }
-  note(m, g = 1, len = 0.9) {
-    if (!this.on || !ALL_TURNS.includes(m)) return
-    const t = this.c.currentTime, f = hz(noteOf(m)); this.#ping(t, f, 0.17 * g, len); this.#ping(t, f * 3.98, 0.045 * g, len * 0.22); this.#ping(t, f * 2, 0.03 * g, len * 0.5, 'triangle')
+  // parts leaving and returning
+  part(kind, out, pan = 0, i = 0) {
+    const p = { pan }, r = rand(0.97, 1.03)
+    if (kind === 'cap') out ? this.#play('pop', { ...p, g: 0.62, rate: r }) : (this.#play('clack', { ...p, g: 0.5, rate: 1.18 * r }), this.#play('shell', { ...p, g: 0.25, rate: r }))
+    else if (kind === 'shell') this.#play('shell', { ...p, g: 0.4, rate: r * (out ? 1 : 0.9) })
+    else if (kind === 'mint') this.#play(out ? 'pop' : 'tock', { ...p, g: 0.42, rate: 1.35 * r })
+    else if (kind === 'capsule') this.#play('tock', { ...p, g: 0.4, rate: (out ? 1.05 : 0.92) * (1 + i * 0.06) })
+    else if (kind === 'dial') this.#play('detent', { ...p, g: 0.6, rate: (i ? 0.8 : 1) * r })
+    else if (kind === 'ring') this.#play(out ? 'tink' : 'clink', { ...p, g: out ? 0.2 : 0.42, rate: 0.62 + i * 0.06 })
+    else if (kind === 'screw') this.#play('screw', { ...p, g: 0.34, rate: out ? 1.05 : 1.2 })
+    else if (kind === 'ball') { this.#play(out ? 'tink' : 'clink', { ...p, g: out ? 0.17 : 0.24, rate: 0.85 + i * 0.022 }); if (out) this.#bar([0, 3, 5, 7, 10][i % 5] + 12 * Math.floor(i / 5) + 5, 0.07, 1.2, 0, pan) }
+    else this.#play(out ? 'tink' : 'clink', { ...p, g: out ? 0.2 : 0.4, rate: (out ? 0.95 : 1) * (1 + i * 0.07) })
   }
-  tick(i = 0) { if (this.on) this.#ping(this.c.currentTime, 900 + (i % 8) * 90, 0.03, 0.03, 'triangle') }
-  bloom() { if (this.on) [0, 7, 12, 15, 19, 24, 31].forEach((n, i) => { const t = this.c.currentTime + i * 0.055; this.#ping(t, hz(n), 0.13, 2.6); this.#ping(t, hz(n) * 2.003, 0.035, 1.8) }) }
+  whoosh(pan = 0) { if (!this.on) return; const a = this.#play('slide', { g: 0.0001, rate: 0.34, pan, wet: this.hall }), t = this.c.currentTime; a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(0.1, t + 0.28); a.gain.linearRampToValueAtTime(0.0001, t + 0.8) }
+  bloom() { [0, 7, 12, 15, 19, 24, 27, 31, 36].forEach((n, i) => this.#bar(n, 0.26 - i * 0.012, 3, i * 0.062, (i % 2 ? 1 : -1) * i * 0.07)) }
 }
