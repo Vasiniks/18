@@ -2,7 +2,7 @@
 
 A scroll-driven 3D page about one speed cube: MoYu's WeiLong V11, 18th Anniversary Edition.
 
-**Live: https://vasiniks.github.io/wont/**
+**Live: https://vasiniks.github.io/18/**
 
 A cube has eighteen possible turns, and MoYu made this one for its eighteenth birthday. The page opens on a superflip, a position that takes twenty turns to solve. Scrolling makes nineteen of them. You make the last.
 
