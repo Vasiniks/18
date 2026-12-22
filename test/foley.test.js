@@ -14,4 +14,5 @@ test('clicks are short: 90% of the energy lands within a few hundredths of a sec
     let e = 0, k = 0, i = 0; for (const v of d) e += v * v; while (k < e * 0.9) k += d[i++] ** 2; assert.ok((i / fs) * 1000 < ms, `${name} ${((i / fs) * 1000).toFixed(1)} ms`)
   }
 })
+test('the weight under a landing has no click in it', () => { for (const d of RECIPES.thud(fs)) { let hf = 0, all = 0; for (let i = 1; i < d.length; i++) { hf += (d[i] - d[i - 1]) ** 2; all += d[i] ** 2 } assert.ok(hf / all < 0.02, `${hf / all}`) } })
 test('rooms decay to nothing', () => { for (const d of room(fs, 0.42)) assert.ok(Math.abs(d.at(-1)) < 1e-3) })

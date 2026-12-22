@@ -35,6 +35,7 @@ export async function loadParts(url) {
       for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i) }
       g.setAttribute(n, new THREE.BufferAttribute(f, 3))
     }
+    const th = o.geometry.attributes._thick; if (th) g.setAttribute('_thick', new THREE.BufferAttribute(Float32Array.from({ length: th.count }, (_, i) => th.getX(i)), 1))
     g.applyMatrix4(o.matrixWorld); out[o.name || o.parent.name] = g
   })
   return out
@@ -157,10 +158,10 @@ export class Cube {
 
     this.clearMat = new THREE.ShaderMaterial({ ...clearMat, glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uXray: this.u.uXray, tStudio: { value: null }, uClosed: this.u.uClosed, uAmt: { value: 1 }, uViewInv: { value: new THREE.Matrix3() } } })
     const variant = (defines) => { const m = this.clearMat.clone(); m.uniforms = this.clearMat.uniforms; m.defines = defines; return m }
-    const scaled = variant({ SCALES: 1 })
+    const mid = (x, y, z, more) => variant({ MID: `vec3(${[x, y, z].map((v) => v.toFixed(1))})`, ...more }), walls = { corner: mid(17, 17, 17, { SCALES: 1 }), edge: mid(18, 18, 0), center: mid(0, 0, 18), core: mid(0, 0, 0) }
     for (const [geo, kind, list] of this.ghosts) { const m = this.#inst(geo, variant({ CAP: { center: 1, edge: 2, corner: 3 }[kind] }), list.length, 1); m.tint = this.caps[this.xcaps?.length ?? 0].tint; list.forEach((p, i) => slot(m, i, p, ident, { z: kind === 'center' ? 17 : 0, out: capOut[kind] })); (this.xcaps ??= []).push(m) }
-    for (const k of ['corner', 'edge', 'center']) { const l = by(k), m = this.#inst(g[k + '_clear'], k === 'center' ? this.clearMat : scaled, l.length, 1); l.forEach((p, i) => slot(m, i, p, ident, { snd: 'shell', ord: 0.15, out: k === 'center' ? Zed(11.5) : Zed(0), ...(k === 'center' && { ord: 0.62 }) })) }
-    slot(this.#inst(g.core_clear, this.clearMat, 1, 1), 0, null)
+    for (const k of ['corner', 'edge', 'center']) { const l = by(k), m = this.#inst(g[k + '_clear'], walls[k], l.length, 1); l.forEach((p, i) => slot(m, i, p, ident, { snd: 'shell', ord: 0.15, out: k === 'center' ? Zed(11.5) : Zed(0), ...(k === 'center' && { ord: 0.62 }) })) }
+    slot(this.#inst(g.core_clear, walls.core, 1, 1), 0, null)
 
     const C = by('center')
     const mint = { color: '#86DDB6', roughness: 0.38, clearcoat: 0.3 }, orange = { color: '#F09A52', roughness: 0.4, clearcoat: 0.25 }
@@ -169,13 +170,13 @@ export class Cube {
       ['center_cup', mint, 5.5, 23, 0.4, { snd: 'cup', dial: 1 }], ['dial', orange, 2.5, 18.5, 0.52, { snd: 'dial', dial: 0 }]]) {
       const m = this.#inst(g[n], this.#solid(o, false), 6); C.forEach((p, i) => slot(m, i, p, ident, { z, out: Zed(dz), ord, ...extra }))
     }
-    const steel = () => this.#solid({ color: '#D3D7DB', roughness: 0.17, metalness: 1, emissive: '#fff', emissiveIntensity: 0 }, false)
+    const steel = () => this.#solid({ color: '#D3D7DB', roughness: 0.2, metalness: 0.92, emissive: '#fff', emissiveIntensity: 0 }, false)
     this.magMats = [steel(), steel(), steel(), steel()]; this.magMats[3].color.set('#C9C3B8')
     // the same ring twice: one in the floor of the cup, one round the button, same poles facing
     const rings = this.#inst(g.ring, this.magMats[3], 12); C.forEach((p, i) => [[19, 9, 30.5, 0.32], [20.95, 10.5, 33.5, 0.22]].forEach(([at, z, dz, ord], k) => slot(rings, i * 2 + k, p, new THREE.Matrix4().makeTranslation(0, 0, at), { z, group: 3, out: Zed(dz), ord, snd: 'ring', n: k, rides: !k })))
     const caps = { corner: [], edge: [] }, feet = [], up = (p, l, d, n) => ({ p, l, d: V(d), n })
     for (const p of by('corner')) { for (let i = 0; i < 3; i++) { const a = [22.6, 22.6, 22.6], d = [0, 0, 0]; a[i] = 9.47; d[i] = -1; caps.corner.push(up(p, along(V(a), V(d)), d, i)) } const u = D3.clone(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.clone().negate()), u.clone().negate().toArray(), 3)) }
-    for (const p of by('edge')) { for (const s of [1, -1]) caps.edge.push(up(p, along(V([22.6, 22.6, 9.03 * s]), V([0, 0, s])), [0, 0, s], s > 0 ? 0 : 1)); const u = D2.clone(); feet.push(up(p, along(u.clone().multiplyScalar(11), u.clone().negate()), u.clone().negate().toArray(), 2)) }
+    for (const p of by('edge')) { for (const s of [1, -1]) caps.edge.push(up(p, along(V([22.6, 22.6, 9.03 * s]), V([0, 0, s])), [0, 0, s], s > 0 ? 0 : 1)); const u = D2.clone(); feet.push(up(p, along(u.clone().multiplyScalar(12.4), u.clone().negate()), u.clone().negate().toArray(), 2)) }
     for (const [k, col] of [['corner', '#1558D6'], ['edge', '#2BA52A']]) { const m = this.#inst(g.capsule, this.#solid({ color: col, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }, false), 24); caps[k].forEach((c, i) => slot(m, i, c.p, c.l, { group: 0, out: c.d.clone().multiplyScalar(8), ord: 0.35 + c.n * 0.07, spin: 1.5, snd: 'capsule', n: c.n })) }
     const all = [...caps.corner, ...caps.edge], mA = this.#inst(g.magnet, this.magMats[0], 48); all.forEach((c, i) => slot(mA, i, c.p, c.l, { group: 0, out: c.d.clone().multiplyScalar(14.5), ord: 0.5 + c.n * 0.09, spin: 4, snd: 'magnet', n: c.n }))
     const mF = this.#inst(g.magnet, this.magMats[2], 20); feet.forEach((c, i) => slot(mF, i, c.p, c.l, { group: 2, out: c.d.clone().multiplyScalar(8), ord: 0.85, spin: 4, snd: 'magnet', n: c.n }))

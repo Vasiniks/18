@@ -9,6 +9,10 @@ const at = (p, id, f) => p.evaluate(([id, f]) => { const e = window.__eighteen, 
 const st = (p) => p.evaluate(() => { const e = window.__eighteen, s = e.state(); return { ...s, you: { ...s.you }, solved: e.cube.solved, busy: e.cube.busy } })
 const idle = (p) => p.waitForFunction(() => !window.__eighteen.cube.busy, null, { timeout: 15000 })
 const box = (p, sel) => p.locator(sel).boundingBox()
+async function options() { const w = 'options'
+  { const c = await b.newContext({ viewport: { width: 1000, height: 700 } }), q = await c.newPage(); await q.goto(url); await q.waitForFunction(() => window.__eighteen, null, { timeout: 20000 }); const was = await q.textContent('#sound'); await q.click('#sound'); ok(w, 'pressing the sound button first turns it on, not off', /for sound/.test(was) && (await q.evaluate(() => window.__eighteen.sound.on)) && (await q.textContent('#sound')).includes('Sound on'))
+    const seen = []; for (let i = 0; i < 4; i++) { await q.waitForTimeout(250); seen.push(await q.evaluate(() => { const s = window.__eighteen.stage; return [document.querySelector('#gfx .lbl').textContent, s.W, s.solid?.samples] })); await q.click('#gfx') } ok(w, 'graphics levels', seen.map((x) => x[0]).join() === 'Default,Ultra,Bare,Default' && seen[1][1] > seen[0][1] && seen[2][2] === 2, JSON.stringify(seen)); await q.reload(); await q.waitForFunction(() => window.__eighteen, null, { timeout: 20000 }); ok(w, 'graphics level is remembered', (await q.textContent('#gfx .lbl')) === 'Ultra'); await c.close() }
+}
 async function desktop() {
   const w = 'desktop', p = await open(w, { viewport: { width: 1440, height: 860 }, permissions: ['clipboard-read', 'clipboard-write'] }); await ready(p)
   ok(w, 'native pointer', (await p.evaluate(() => getComputedStyle(document.body).cursor)) !== 'none')
@@ -18,7 +22,8 @@ async function desktop() {
   for (const [a, c, dx, dy] of tries) { const was = await look(); await p.mouse.move(x + a, y + c); await p.mouse.down(); await p.mouse.move(x + a + dx / 2, y + c + dy / 2, { steps: 6 }); await p.mouse.move(x + a + dx, y + c + dy, { steps: 6 }); await p.mouse.up(); await idle(p); if ((await look()) !== was) hits++ }
   ok(w, 'every drag turns a layer', hits === tries.length, `${hits}/${tries.length}`)
   await p.waitForTimeout(300); ok(w, 'first touch starts sound', await p.evaluate(() => window.__eighteen.sound.on === true))
-  await p.click('#sound'); ok(w, 'sound button mutes', await p.evaluate(() => !window.__eighteen.sound.on && localStorage.getItem('sound') === 'off'))
+  await p.waitForFunction(() => window.__eighteen.sound.buf.turn, null, { timeout: 8000 }).catch(() => {}); ok(w, 'real turns and magnets loaded', await p.evaluate(() => window.__eighteen.sound.buf.turn?.length === 12 && window.__eighteen.sound.buf.magnet?.length === 5))
+  await p.click('#sound'); ok(w, 'sound button mutes', await p.evaluate(() => !window.__eighteen.sound.on && localStorage.getItem('audio') === 'off'))
   await at(p, 'turns', 0.3); await p.waitForTimeout(1200); await idle(p); let e0 = (await st(p)).extra.length; await p.keyboard.press('f'); await idle(p); ok(w, 'keyboard turn', (await st(p)).extra.length === e0 + 1); await p.click('#glyphs [data-m="L2"]'); await idle(p); ok(w, 'glyph turn', (await st(p)).extra.at(-1) === 'L2')
   // close-ups: every part leaves its piece and comes home again; dials click once per notch
   await p.evaluate(() => { const c = window.__eighteen.cube, P = c.on.part, D = c.on.dial; window.__log = { out: 0, home: 0, dial: [[], []] }; c.on.part = (s, o) => { window.__log[o ? 'out' : 'home']++; P(s, o) }; c.on.dial = (w, n) => { window.__log.dial[w].push(n); D(w, n) } })
@@ -61,5 +66,5 @@ async function calm() {
   await at(p, 'last', 0.5); await p.waitForTimeout(3000); await idle(p); await p.click('#lastB'); await p.waitForTimeout(900); ok(w, 'last turn', (await st(p)).unlocked)
 }
 async function flat() { const nb = await chromium.launch({ headless: true, args: ['--disable-gpu', '--disable-3d-apis'], ...exe }), c = await nb.newContext({ viewport: { width: 1280, height: 800 } }), p = await c.newPage(); await p.goto(url); await p.waitForTimeout(3000); ok('no WebGL', 'readable fallback', await p.evaluate(() => document.documentElement.classList.contains('flat') && document.querySelector('#magnets').innerText.length > 40)); await p.screenshot({ path: `${out}/f-flat.png` }); await nb.close() }
-await Promise.all([desktop, phone, calm, flat].map((f) => f().catch((e) => ok(f.name, 'ran to the end', false, e.message.slice(0, 300)))))
+await Promise.all([options, desktop, phone, calm, flat].map((f) => f().catch((e) => ok(f.name, 'ran to the end', false, e.message.slice(0, 300)))))
 await b.close(); console.log(res.join('\n')); process.exit(res.some((r) => r.startsWith('FAIL')) ? 1 : 0)

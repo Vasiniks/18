@@ -29,6 +29,8 @@ const many = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1, rng(i * 977 
 export const RECIPES = {
   // a layer landing: two faces meet, magnets pull the rest of the way in, the hollow cube answers
   clack: (fs) => many(6, (s, r) => strike(fs, 130, [[0, 0.5 + r() * 0.2, 0.16], [6 + r() * 4, 1, 0.1, 0.5], [13 + r() * 5, 0.28, 0.16]], PLASTIC, { seed: s, spread: 0.05, drop: [205, 96, 26, 0.24] })),
+  // the weight of a layer coming to rest: no click in it, only the hollow cube
+  thud: (fs) => many(4, (s) => strike(fs, 120, [[0, 1, 2.2, 0.1], [9, 0.3, 2, 0.1]], [[215, 20, 1], [390, 15, 0.7], [720, 10, 0.35]], { seed: s + 10, spread: 0.06 })),
   // one notch of a dial: the tooth climbs, then drops into the next valley
   detent: (fs) => many(5, (s, r) => strike(fs, 70, [[0, 0.16, 0.5, 0.9], [5 + r(), 0.1, 0.4, 0.9], [11 + r() * 1.5, 1, 0.08, 0.35], [15.5 + r(), 0.4, 0.1]], SMALL, { seed: s + 20, spread: 0.02, drop: [420, 260, 9, 0.16] })),
   stop: (fs) => many(2, (s) => strike(fs, 110, [[0, 1, 0.35], [7, 0.4, 0.3]], scale(PLASTIC, 0.72), { seed: s + 30, drop: [170, 90, 26, 0.6] })),

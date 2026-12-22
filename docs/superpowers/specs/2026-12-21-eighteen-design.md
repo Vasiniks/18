@@ -53,3 +53,12 @@ This section replaces anything above that disagrees with it.
 - **Coat:** two octaves of tiling Perlin noise tilt the gloss by a fraction of a degree, differently on every piece.
 - **Sound:** CC0 recordings of magnets and of a cube turning, layered over the modelled foley, which still works alone if they fail to load.
 - **Speed:** see the README. Each step was compared with the unoptimised build pixel by pixel.
+- **Turning, softened:** a turn used to be three bright clicks on top of each other. It is now one complete recording, picked from twelve, whose landing is lined up with the layer's; only a faint magnet and a low thud sit under it. The note of each turn is quieter.
+
+## Fourth revision (2026-12-21)
+
+- **Corner:** slim round stem and a wide dished foot, a rounded triangle with a hole near each tip and the magnet in the middle. Its tips point at the three neighbouring centres. **Edge:** a collar of five beads each side and a pointed oval foot that rides over the corners' feet.
+- **Engraving:** fish scales on the corners' sliding faces only, one line per crescent. The numerals and MOYU are carved from a finer grid.
+- **Clear plastic:** wall thickness is baked per point. Walls fade with depth, inside the piece and inside the cube, and thick or grazing plastic darkens before it brightens.
+- **Edges:** up to 4.3 megapixels instead of 3.3, a smoothing pass after compositing, and resolution that comes back after a hiccup. Three graphics levels.
+- **Sound:** on unless switched off. Browsers need one click, tap or key first, so the button says so until then.
